@@ -1,12 +1,12 @@
 {
-  "lastUpdated": "2026-11-29T18:26:43.825739+00:00",
+  "lastUpdated": "2026-11-29T19:03:58.836964+00:00",
   "theatreId": "amc-tysons-corner-16",
   "theatreName": "AMC Tysons Corner 16",
   "theatreSlug": "washington-d-c/amc-tysons-corner-16",
   "startDate": "2026-11-29",
   "endDate": "2027-01-05",
   "totalDates": 38,
-  "totalShowtimes": 1425,
+  "totalShowtimes": 1420,
   "movies": [
     {
       "id": "the-hunger-games-sunrise-on-the-reaping",
@@ -574,20 +574,6 @@
         "checkoutUrl": "https://www.amctheatres.com/showtimes/149101814"
       },
       {
-        "id": "149101812",
-        "theatreId": "amc-tysons-16",
-        "movieId": "disneys-hexed",
-        "date": "2026-11-29",
-        "time": "1:10 PM",
-        "format": "LASER",
-        "auditoriumId": "tysons-aud-5-laser",
-        "auditoriumName": "Auditorium 5 (Laser)",
-        "totalSeats": 118,
-        "availableSeats": 53,
-        "primeAvailableSeats": 5,
-        "checkoutUrl": "https://www.amctheatres.com/showtimes/149101812"
-      },
-      {
         "id": "149101778",
         "theatreId": "amc-tysons-16",
         "movieId": "disneys-hexed",
@@ -600,20 +586,6 @@
         "availableSeats": 53,
         "primeAvailableSeats": 5,
         "checkoutUrl": "https://www.amctheatres.com/showtimes/149101778"
-      },
-      {
-        "id": "148424247",
-        "theatreId": "amc-tysons-16",
-        "movieId": "focker-in-law",
-        "date": "2026-11-29",
-        "time": "1:00 PM",
-        "format": "DOLBY_CINEMA",
-        "auditoriumId": "tysons-aud-11-dolby",
-        "auditoriumName": "Auditorium 11 (Dolby Cinema)",
-        "totalSeats": 262,
-        "availableSeats": 117,
-        "primeAvailableSeats": 5,
-        "checkoutUrl": "https://www.amctheatres.com/showtimes/148424247"
       },
       {
         "id": "148424246",
@@ -714,20 +686,6 @@
         "checkoutUrl": "https://www.amctheatres.com/showtimes/148424044"
       },
       {
-        "id": "148918274",
-        "theatreId": "amc-tysons-16",
-        "movieId": "i-play-rocky",
-        "date": "2026-11-29",
-        "time": "1:15 PM",
-        "format": "LASER",
-        "auditoriumId": "tysons-aud-8-laser",
-        "auditoriumName": "Auditorium 8 (Laser)",
-        "totalSeats": 134,
-        "availableSeats": 60,
-        "primeAvailableSeats": 5,
-        "checkoutUrl": "https://www.amctheatres.com/showtimes/148918274"
-      },
-      {
         "id": "148588832",
         "theatreId": "amc-tysons-16",
         "movieId": "i-play-rocky",
@@ -768,20 +726,6 @@
         "availableSeats": 60,
         "primeAvailableSeats": 5,
         "checkoutUrl": "https://www.amctheatres.com/showtimes/148918287"
-      },
-      {
-        "id": "148918341",
-        "theatreId": "amc-tysons-16",
-        "movieId": "ebenezer",
-        "date": "2026-11-29",
-        "time": "1:30 PM",
-        "format": "LASER",
-        "auditoriumId": "tysons-aud-10-laser",
-        "auditoriumName": "Auditorium 10 (Laser)",
-        "totalSeats": 114,
-        "availableSeats": 51,
-        "primeAvailableSeats": 5,
-        "checkoutUrl": "https://www.amctheatres.com/showtimes/148918341"
       },
       {
         "id": "148918343",
@@ -880,20 +824,6 @@
         "availableSeats": 47,
         "primeAvailableSeats": 5,
         "checkoutUrl": "https://www.amctheatres.com/showtimes/148918317"
-      },
-      {
-        "id": "148918230",
-        "theatreId": "amc-tysons-16",
-        "movieId": "paper-tiger",
-        "date": "2026-11-29",
-        "time": "1:10 PM",
-        "format": "LASER",
-        "auditoriumId": "tysons-aud-13-laser",
-        "auditoriumName": "Auditorium 13 (Laser)",
-        "totalSeats": 92,
-        "availableSeats": 41,
-        "primeAvailableSeats": 5,
-        "checkoutUrl": "https://www.amctheatres.com/showtimes/148918230"
       },
       {
         "id": "148918229",
