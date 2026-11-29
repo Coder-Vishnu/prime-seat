@@ -178,10 +178,6 @@ class StealthBrowserSession:
             )
 
         return response
-                f"HTTP {response.status} returned from {url}"
-            )
-
-        return response
 
     @staticmethod
     async def detect_waf_challenge(page: Page) -> tuple[bool, Optional[str]]:

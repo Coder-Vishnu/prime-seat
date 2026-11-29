@@ -132,4 +132,36 @@ describe('Milestone 9.0 Task 3 Verification: Exact PLF Auditorium Layouts', () =
     const adaSeats = layout.seats.filter((s) => s.row === 'D' && s.seat_type === 'Wheelchair');
     expect(adaSeats.length).toBe(2);
   });
+
+  it('verifies all 16 AMC Tysons Corner auditoriums (1 through 16) are individually modeled with physical capacities', () => {
+    const expectedAuditoriums: { id: string; audNum: number; format: string; minSeats: number }[] = [
+      { id: 'tysons-aud-1-prime', audNum: 1, format: 'PRIME', minSeats: 180 },
+      { id: 'tysons-aud-2-4dx', audNum: 2, format: '4DX', minSeats: 125 },
+      { id: 'tysons-aud-3-imax', audNum: 3, format: 'IMAX_LASER', minSeats: 350 },
+      { id: 'tysons-aud-4-laser', audNum: 4, format: 'LASER', minSeats: 100 },
+      { id: 'tysons-aud-5-laser', audNum: 5, format: 'LASER', minSeats: 100 },
+      { id: 'tysons-aud-6-laser', audNum: 6, format: 'LASER', minSeats: 104 },
+      { id: 'tysons-aud-7-3d', audNum: 7, format: 'REALD_3D', minSeats: 92 },
+      { id: 'tysons-aud-8-laser', audNum: 8, format: 'LASER', minSeats: 100 },
+      { id: 'tysons-aud-9-dolby', audNum: 9, format: 'DOLBY_CINEMA', minSeats: 161 },
+      { id: 'tysons-aud-10-laser', audNum: 10, format: 'LASER', minSeats: 100 },
+      { id: 'tysons-aud-11-dolby', audNum: 11, format: 'DOLBY_CINEMA', minSeats: 262 },
+      { id: 'tysons-aud-12-laser', audNum: 12, format: 'LASER', minSeats: 100 },
+      { id: 'tysons-aud-13-laser', audNum: 13, format: 'LASER', minSeats: 90 },
+      { id: 'tysons-aud-14-laser', audNum: 14, format: 'LASER', minSeats: 100 },
+      { id: 'tysons-aud-15-laser', audNum: 15, format: 'LASER', minSeats: 100 },
+      { id: 'tysons-aud-16-laser', audNum: 16, format: 'LASER', minSeats: 100 },
+    ];
+
+    expect(expectedAuditoriums.length).toBe(16);
+
+    for (const expected of expectedAuditoriums) {
+      const layout = getAuditoriumLayout(expected.id);
+      expect(layout.auditoriumNumber).toBe(expected.audNum);
+      expect(layout.screenFormat).toBe(expected.format);
+      expect(layout.totalPhysicalCapacity).toBeGreaterThanOrEqual(expected.minSeats);
+      expect(layout.seats.length).toBe(layout.totalPhysicalCapacity);
+      expect(layout.name).toContain(`Auditorium ${expected.audNum}`);
+    }
+  });
 });

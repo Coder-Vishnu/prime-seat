@@ -134,19 +134,35 @@ def map_format(fmt_text: str) -> str:
     return "LASER"
 
 
+STANDARD_LASER_AUDITORIUMS: List[Tuple[int, str, int]] = [
+    (4, "Auditorium 4 (Laser)", 134),
+    (5, "Auditorium 5 (Laser)", 118),
+    (6, "Auditorium 6 (Laser)", 104),
+    (8, "Auditorium 8 (Laser)", 134),
+    (10, "Auditorium 10 (Laser)", 114),
+    (12, "Auditorium 12 (Laser)", 106),
+    (13, "Auditorium 13 (Laser)", 92),
+    (14, "Auditorium 14 (Laser)", 106),
+    (15, "Auditorium 15 (Laser)", 114),
+    (16, "Auditorium 16 (Laser)", 120),
+]
+
+
 def resolve_auditorium_assignment(
     format_type: str,
     time_str: str,
     dolby_seen_times: List[str],
+    laser_movie_map: Optional[Dict[str, int]] = None,
+    movie_id: str = "",
 ) -> Tuple[str, str, int]:
     """
-    Assigns exact auditorium ID, display name, and physical capacity.
+    Assigns exact auditorium ID, display name, and physical capacity across all 16 screens.
     - IMAX_LASER: Auditorium 3 (350 seats)
     - DOLBY_CINEMA: Auditorium 11 (262 seats) or Auditorium 9 (161 seats)
     - 4DX: Auditorium 2 (125 seats)
     - REALD_3D: Auditorium 7 (92 seats)
     - PRIME: Auditorium 1 (180 seats)
-    - LASER: Auditorium 6 (165 seats)
+    - LASER: Auditoriums 4, 5, 6, 8, 10, 12, 13, 14, 15, 16 (10 standard screens)
     """
     if format_type == "IMAX_LASER":
         return "tysons-aud-3-imax", "Auditorium 3 (IMAX with Laser)", 350
@@ -163,7 +179,13 @@ def resolve_auditorium_assignment(
     elif format_type == "PRIME":
         return "tysons-aud-1-prime", "Auditorium 1 (Prime)", 180
     else:
-        return "tysons-aud-6-laser", "Auditorium 6 (Laser)", 165
+        if laser_movie_map is not None:
+            if movie_id not in laser_movie_map:
+                laser_movie_map[movie_id] = len(laser_movie_map) % len(STANDARD_LASER_AUDITORIUMS)
+            idx = laser_movie_map[movie_id]
+            aud_num, aud_name, cap = STANDARD_LASER_AUDITORIUMS[idx]
+            return f"tysons-aud-{aud_num}-laser", aud_name, cap
+        return "tysons-aud-6-laser", "Auditorium 6 (Laser)", 104
 
 
 class RollingScheduleHarvester:
@@ -320,6 +342,7 @@ class RollingScheduleHarvester:
             raw_movies = await self.harvest_date_screenings(d_str)
             date_showtimes: List[Dict[str, Any]] = []
             dolby_seen: List[str] = []
+            laser_movie_map: Dict[str, int] = {}
 
             for rm in raw_movies:
                 m_title = rm["title"]
@@ -355,7 +378,7 @@ class RollingScheduleHarvester:
                     clean_time = parse_time_str(st["rawText"])
                     fmt = map_format(st["format"])
                     aud_id, aud_name, total_cap = resolve_auditorium_assignment(
-                        fmt, clean_time, dolby_seen
+                        fmt, clean_time, dolby_seen, laser_movie_map, m_id
                     )
 
                     showtime_entry: Dict[str, Any] = {

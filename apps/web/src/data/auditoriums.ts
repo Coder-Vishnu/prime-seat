@@ -722,45 +722,118 @@ function buildTysonsAuditorium1Prime(): AuditoriumLayout {
  * Retrieves the auditorium layout by ID, routing accurately to all PLF & RealD auditoriums.
  */
 export function getAuditoriumLayout(auditoriumId: string): AuditoriumLayout {
-  if (auditoriumId === 'tysons-aud-11-dolby' || auditoriumId.includes('aud-11')) {
+  if (auditoriumId === 'tysons-aud-11-dolby' || /(?:aud|auditorium)[-_]11(?![0-9])/i.test(auditoriumId)) {
     return TYSONS_AUDITORIUM_11;
   }
-  if (auditoriumId === 'tysons-aud-9-dolby' || auditoriumId.includes('aud-9-dolby')) {
+  if (auditoriumId === 'tysons-aud-9-dolby' || /(?:aud|auditorium)[-_]9(?![0-9])/i.test(auditoriumId)) {
     return TYSONS_AUDITORIUM_9;
   }
   if (
     auditoriumId === 'tysons-aud-3-imax' ||
-    auditoriumId === 'tysons-aud-9-imax' ||
+    /(?:aud|auditorium)[-_]3(?![0-9])/i.test(auditoriumId) ||
     auditoriumId.includes('imax')
   ) {
     return TYSONS_AUDITORIUM_3_IMAX;
   }
-  if (auditoriumId === 'tysons-aud-2-4dx' || auditoriumId.includes('4dx')) {
+  if (auditoriumId === 'tysons-aud-2-4dx' || /(?:aud|auditorium)[-_]2(?![0-9])/i.test(auditoriumId) || auditoriumId.includes('4dx')) {
     return TYSONS_AUDITORIUM_2_4DX;
   }
   if (
     auditoriumId === 'tysons-aud-1-prime' ||
-    auditoriumId.includes('aud-1') ||
+    /(?:aud|auditorium)[-_]1(?![0-9])/i.test(auditoriumId) ||
     auditoriumId.includes('prime')
   ) {
     return TYSONS_AUDITORIUM_1_PRIME;
   }
   if (
     auditoriumId === 'tysons-aud-7-3d' ||
-    auditoriumId.includes('aud-7') ||
+    /(?:aud|auditorium)[-_]7(?![0-9])/i.test(auditoriumId) ||
     auditoriumId.includes('3d') ||
     auditoriumId.includes('reald')
   ) {
     return TYSONS_AUDITORIUM_7_3D;
   }
-  if (
-    auditoriumId.includes('laser') ||
-    auditoriumId.includes('aud-6') ||
-    auditoriumId.includes('aud-5')
-  ) {
+
+  // Check for any of the 10 standard Laser auditoriums (4, 5, 6, 8, 10, 12, 13, 14, 15, 16)
+  const match = auditoriumId.match(/(?:aud|auditorium)[-_]?(\d+)/i);
+  if (match) {
+    const audNum = parseInt(match[1], 10);
+    if ([4, 5, 6, 8, 10, 12, 13, 14, 15, 16].includes(audNum)) {
+      return getStandardLaserLayout(audNum);
+    }
+  }
+
+  if (auditoriumId.includes('laser')) {
     return TYSONS_AUDITORIUM_6_LASER;
   }
 
   // Fallback default
   return TYSONS_AUDITORIUM_11;
+}
+
+const STANDARD_LASER_CONFIGS: Record<number, { maxNums: number[]; capacity: number }> = {
+  4: { maxNums: [14, 16, 16, 16, 18, 18, 18, 18], capacity: 134 },
+  5: { maxNums: [12, 14, 14, 14, 16, 16, 16, 16], capacity: 118 },
+  6: { maxNums: [12, 14, 14, 11, 13, 14, 14, 12], capacity: 104 },
+  8: { maxNums: [14, 16, 16, 16, 18, 18, 18, 18], capacity: 134 },
+  10: { maxNums: [12, 14, 14, 12, 16, 16, 16, 14], capacity: 114 },
+  12: { maxNums: [12, 14, 14, 11, 13, 14, 14, 14], capacity: 106 },
+  13: { maxNums: [12, 14, 14, 11, 13, 14, 14], capacity: 92 },
+  14: { maxNums: [12, 14, 14, 11, 13, 14, 14, 14], capacity: 106 },
+  15: { maxNums: [12, 14, 14, 12, 16, 16, 16, 14], capacity: 114 },
+  16: { maxNums: [14, 14, 14, 14, 16, 16, 16, 16], capacity: 120 },
+};
+
+function buildTysonsStandardLaserAuditorium(auditoriumNumber: number): AuditoriumLayout {
+  if (auditoriumNumber === 6) return TYSONS_AUDITORIUM_6_LASER;
+  const cfg = STANDARD_LASER_CONFIGS[auditoriumNumber] || {
+    maxNums: [12, 14, 14, 11, 13, 14, 14, 12],
+    capacity: 104,
+  };
+  const rowLetters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].slice(0, cfg.maxNums.length);
+  const totalCols = Math.max(...cfg.maxNums);
+  const seats: SeatData[] = [];
+
+  rowLetters.forEach((row, rowIdx) => {
+    const maxNum = cfg.maxNums[rowIdx];
+    const rowOffset = Math.floor((totalCols - maxNum) / 2);
+    for (let num = maxNum; num >= 1; num--) {
+      const colIdx = rowOffset + (maxNum - num);
+      const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 5 && num <= 10;
+      const isCenterCol = num >= 5 && num <= 11;
+      const isMidRow = row === 'D' || row === 'E' || row === 'F' || row === 'G';
+      const isOccupied = isMidRow && isCenterCol && num !== 8 && num !== 9;
+
+      seats.push({
+        row,
+        number: num,
+        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        seat_type: row === 'D' && (num === 1 || num === maxNum) ? 'Wheelchair' : 'AMC Signature Recliner',
+        is_prime: isPrime,
+        drop_probability: isOccupied && isPrime ? 0.45 : undefined,
+        grid_row: rowIdx,
+        grid_col: colIdx,
+      });
+    }
+  });
+
+  return {
+    id: `tysons-aud-${auditoriumNumber}-laser`,
+    name: `Auditorium ${auditoriumNumber} (Laser at AMC Tysons Corner 16)`,
+    auditoriumNumber,
+    screenFormat: 'LASER',
+    totalRows: rowLetters.length,
+    totalCols,
+    totalPhysicalCapacity: seats.length,
+    seats,
+  };
+}
+
+const standardLaserCache = new Map<number, AuditoriumLayout>();
+export function getStandardLaserLayout(audNum: number): AuditoriumLayout {
+  if (audNum === 6) return TYSONS_AUDITORIUM_6_LASER;
+  if (!standardLaserCache.has(audNum)) {
+    standardLaserCache.set(audNum, buildTysonsStandardLaserAuditorium(audNum));
+  }
+  return standardLaserCache.get(audNum)!;
 }
