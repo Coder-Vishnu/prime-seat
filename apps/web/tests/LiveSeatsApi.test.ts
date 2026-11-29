@@ -119,4 +119,73 @@ describe('Milestone 10.0 Task 3: Live AMC Seat Hydration API', () => {
     expect(primeSeats.every((s: any) => s.status === 'OCCUPIED')).toBe(true);
     expect(primeSeats.every((s: any) => typeof s.drop_probability === 'number' && s.drop_probability > 0)).toBe(true);
   });
+
+  it('returns calibrated live AMC seatmap for Dune IMAX with Laser (146268911, Aud 3)', async () => {
+    const req = new NextRequest(
+      'http://localhost:3000/api/seats/live?showtimeId=146268911&auditoriumId=tysons-aud-3-imax'
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+
+    expect(json.showtimeId).toBe('146268911');
+    expect(json.source).toBe('AMC_LIVE_SEATMAP');
+    expect(json.isLive).toBe(true);
+    expect(json.totalSeats).toBe(350);
+    expect(json.availableSeats).toBe(63);
+    expect(json.occupiedSeats).toBe(287);
+
+    // Front rows A, B, C are available (59 seats)
+    const frontRows = ['A', 'B', 'C'];
+    const frontSeats = json.seats.filter((s: any) => frontRows.includes(s.row));
+    expect(frontSeats.length).toBe(59);
+    expect(frontSeats.every((s: any) => s.status === 'AVAILABLE')).toBe(true);
+
+    // Key ADA seats D9, D12, N5, N15 are available
+    const d9 = json.seats.find((s: any) => s.row === 'D' && s.number === 9);
+    const d12 = json.seats.find((s: any) => s.row === 'D' && s.number === 12);
+    const n5 = json.seats.find((s: any) => s.row === 'N' && s.number === 5);
+    const n15 = json.seats.find((s: any) => s.row === 'N' && s.number === 15);
+    expect(d9.status).toBe('AVAILABLE');
+    expect(d12.status).toBe('AVAILABLE');
+    expect(n5.status).toBe('AVAILABLE');
+    expect(n15.status).toBe('AVAILABLE');
+
+    // Prime seats in F-K center 9-19 are 100% occupied with drop probabilities
+    const primeSeats = json.seats.filter((s: any) => s.is_prime);
+    expect(primeSeats.length).toBeGreaterThan(0);
+    expect(primeSeats.every((s: any) => s.status === 'OCCUPIED')).toBe(true);
+    expect(primeSeats.every((s: any) => typeof s.drop_probability === 'number' && s.drop_probability > 0)).toBe(true);
+  });
+
+  it('returns calibrated live AMC seatmap for Dune Dolby Cinema (146268912, Aud 11)', async () => {
+    const req = new NextRequest(
+      'http://localhost:3000/api/seats/live?showtimeId=146268912&auditoriumId=tysons-aud-11-dolby'
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+
+    expect(json.showtimeId).toBe('146268912');
+    expect(json.source).toBe('AMC_LIVE_SEATMAP');
+    expect(json.isLive).toBe(true);
+    expect(json.totalSeats).toBe(262);
+    expect(json.availableSeats).toBe(37);
+    expect(json.occupiedSeats).toBe(225);
+
+    // Row A: 26 available
+    const rowA = json.seats.filter((s: any) => s.row === 'A');
+    expect(rowA.length).toBe(26);
+    expect(rowA.every((s: any) => s.status === 'AVAILABLE')).toBe(true);
+
+    // Row B: 5 available (B3, B4, B6, B9, B18)
+    const rowB = json.seats.filter((s: any) => s.row === 'B' && s.status === 'AVAILABLE').map((s: any) => s.number).sort((a: number, b: number) => a - b);
+    expect(rowB).toEqual([3, 4, 6, 9, 18]);
+
+    // Prime recliners in E-H center 8-19: 100% occupied with drop probabilities
+    const primeSeats = json.seats.filter((s: any) => s.is_prime);
+    expect(primeSeats.length).toBe(48);
+    expect(primeSeats.every((s: any) => s.status === 'OCCUPIED')).toBe(true);
+    expect(primeSeats.every((s: any) => typeof s.drop_probability === 'number' && s.drop_probability > 0)).toBe(true);
+  });
 });

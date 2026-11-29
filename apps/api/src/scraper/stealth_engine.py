@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 from playwright.async_api import (
     Browser,
@@ -35,6 +36,7 @@ class CloudflareChallengeDetected(StealthIngressError):
 class StealthBrowserConfig:
     """Configuration parameters for the Playwright stealth browser."""
     headless: bool = True
+    user_data_dir: Optional[str] = None
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -86,15 +88,29 @@ class StealthBrowserSession:
         await self.close()
 
     async def start(self) -> None:
-        """Launches the instrumented Chromium browser and stealth context."""
-        if self._browser is not None:
+        """Launches the instrumented Chromium browser with persistent session context."""
+        if self._context is not None:
             return
 
         self._playwright_cm = self._stealth.use_async(async_playwright())
         self._playwright = await self._playwright_cm.__aenter__()
 
-        self._browser = await self._playwright.chromium.launch(
+        session_dir = self.config.user_data_dir or str(
+            Path(__file__).resolve().parents[4] / "state" / "browser_session"
+        )
+        Path(session_dir).mkdir(parents=True, exist_ok=True)
+
+        self._context = await self._playwright.chromium.launch_persistent_context(
+            user_data_dir=session_dir,
             headless=self.config.headless,
+            user_agent=self.config.user_agent,
+            viewport={
+                "width": self.config.viewport_width,
+                "height": self.config.viewport_height,
+            },
+            locale=self.config.locale,
+            timezone_id=self.config.timezone_id,
+            extra_http_headers=self.config.extra_headers,
             args=[
                 "--disable-blink-features=AutomationControlled",
                 "--no-sandbox",
@@ -105,22 +121,14 @@ class StealthBrowserSession:
             ],
         )
 
-        self._context = await self._browser.new_context(
-            user_agent=self.config.user_agent,
-            viewport={
-                "width": self.config.viewport_width,
-                "height": self.config.viewport_height,
-            },
-            locale=self.config.locale,
-            timezone_id=self.config.timezone_id,
-            extra_http_headers=self.config.extra_headers,
-        )
-
     async def new_page(self) -> Page:
         """Creates and returns a new page within the stealth context."""
         if self._context is None:
             raise StealthIngressError("StealthBrowserSession is not started. Use 'async with' or call start().")
-        page = await self._context.new_page()
+        if self._context.pages:
+            page = self._context.pages[0]
+        else:
+            page = await self._context.new_page()
         return page
 
     async def navigate_with_clearance(
@@ -132,7 +140,7 @@ class StealthBrowserSession:
     ) -> Response:
         """
         Navigates to the specified URL, verifies HTTP status, and conducts
-        defensive checks against Cloudflare/WAF challenge gates.
+        defensive checks against Cloudflare/WAF challenge gates with clearance settling.
         """
         try:
             response = await page.goto(
@@ -149,15 +157,27 @@ class StealthBrowserSession:
         if settle_ms > 0:
             await page.wait_for_timeout(settle_ms)
 
-        # WAF Challenge Detection Gate
+        # WAF Challenge Detection Gate with automated clearance settling
         is_challenge, reason = await self.detect_waf_challenge(page)
         if is_challenge:
-            raise CloudflareChallengeDetected(
-                f"Defensive fail-safe: Cloudflare challenge detected at {url}. Reason: {reason}"
-            )
+            # Persistent context allows Cloudflare JS/Turnstile to auto-verify
+            for _ in range(6):
+                await page.wait_for_timeout(1000)
+                is_challenge, reason = await self.detect_waf_challenge(page)
+                if not is_challenge:
+                    break
+
+            if is_challenge:
+                raise CloudflareChallengeDetected(
+                    f"Defensive fail-safe: Cloudflare challenge detected at {url}. Reason: {reason}"
+                )
 
         if response.status >= 400:
             raise StealthIngressError(
+                f"HTTP {response.status} returned from {url}"
+            )
+
+        return response
                 f"HTTP {response.status} returned from {url}"
             )
 
