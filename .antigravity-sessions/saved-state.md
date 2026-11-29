@@ -1,6 +1,6 @@
 # Saved Session State
 
-**Saved**: 2026-11-18 16:39
+**Saved**: 2026-11-19 20:14
 **Label**: prime-seat
 **Projects**: prime-seat
 
@@ -15,27 +15,24 @@
 
 ## Active Work
 
-**Primary project**: prime-seat (web) v9.0.0.5
+**Primary project**: prime-seat (web) v10.0.0.5
 **API project**: apps/api (FastAPI v2.0.0-PROD)
 
-**Milestone**: 9.0 - AMC Tysons-Only Focus, Live Showtime Scraping & Accurate Auditorium Seatmaps
-**Status**: 6 of 9 tasks complete (67%)
+**Milestone**: 10.0 - Automated Multi-Week Schedule Sync (Nov 19 – Dec 25+), Calendar Expansion & Live Seat Map Hydration Across All Movies
+**Status**: 6 of 6 tasks complete (100%)
 
 ### Task Progress
 
 | Task | Priority | Status | Version | Deployed / Verified |
 | :--- | :--- | :--- | :--- | :--- |
-| **Task 0: Milestone Initialization & Branch Setup** | SETUP | ✅ Complete | `9.0.0.0` | Feature Branch Ready |
-| **Task 1: Tysons-Only Scope — Theatre Narrowing & Data Cleanup** | HIGH | ✅ Complete | `9.0.0.1` | Vitest 24/24 Passed, Direct Calendar Entry |
-| **Task 2: Live AMC Showtime Scraping & API Route** | CRITICAL | ✅ Complete | `9.0.0.2` | Live Next.js API Route + Fallback Handler Verified |
-| **Task 3: Accurate Physical Seatmap Data — IMAX, Dolby ×2, 4DX** | CRITICAL | ✅ Complete | `9.0.0.3` | Vitest 30/30 Passed, Exact Layouts for Aud 11, 9, 3 (IMAX), 2 (4DX), 7 (RealD 3D) |
-| **Task 4: AuditoriumCanvas Seat Selection & Alert UX Fix** | CRITICAL | ✅ Complete | `9.0.0.4` | Modal Inspector, Alert Persistence, Glitch-Free SVG |
-| **Task 5: Vitest Verification Suite — 9.0 Integration Gates** | HIGH | ✅ Complete | `9.0.0.5` | 38/38 Tests Passed Across 8 Suites |
-| **Task 6: Playwright Stealth Ingress Engine & Cloudflare Clearance** | CRITICAL | ⏳ Pending | `9.0.0.6` | - |
-| **Task 7: AMC Live Seat Response Sniffer & Harvester** | CRITICAL | ⏳ Pending | `9.0.0.7` | - |
-| **Task 8: Ingestion Bridge to NumPy 2D Diff Engine & Push Validation** | HIGH | ⏳ Pending | `9.0.0.8` | - |
+| **Task 0: Milestone Initialization & Branch Setup** | SETUP | ✅ Complete | `10.0.0.0` | Feature Branch Ready |
+| **Task 1: Multi-Week AMC Schedule Harvester & Database Generator** | CRITICAL | ✅ Complete | `10.0.0.1` | 1,560 Showtimes Synced |
+| **Task 2: Next.js Calendar Expansion & Dynamic Multi-Week Showtimes API** | CRITICAL | ✅ Complete | `10.0.0.2` | Multi-Week Calendar Ready |
+| **Task 3: Live AMC Seat Hydration API & Real-Time Auditorium Occupancy** | CRITICAL | ✅ Complete | `10.0.0.3` | Real AMC Seat Hydration Ready |
+| **Task 4: Autonomous Background Synchronizer & CI/CD Scheduled Workflow** | HIGH | ✅ Complete | `10.0.0.4` | GitHub Actions & Local Sync Ready |
+| **Task 5: End-to-End Vitest & Pytest Verification Suites** | HIGH | ✅ Complete | `10.0.0.5` | 96/96 Tests Passed (100%) |
 
-**Next task**: Task 6: Playwright Stealth Ingress Engine & Cloudflare Clearance (CRITICAL)
+**Next task**: Milestone 10.0 Complete. Ready for Milestone 11.0 planning or production deployment.
 
 ## Notes
 

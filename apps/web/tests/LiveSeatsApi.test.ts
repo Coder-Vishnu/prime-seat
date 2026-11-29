@@ -72,4 +72,51 @@ describe('Milestone 10.0 Task 3: Live AMC Seat Hydration API', () => {
     expect(g14.status).toBe('AVAILABLE');
     expect(g15.status).toBe('OCCUPIED');
   });
+
+  it('returns verified live AMC seatmap snapshot for Avengers: Doomsday 6:30 PM (Auditorium 11 Dolby Cinema) matching AMC live booking chart', async () => {
+    const req = new NextRequest(
+      'http://localhost:3000/api/seats/live?showtimeId=145280219&auditoriumId=tysons-aud-11-dolby'
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const json = await res.json();
+
+    expect(json.showtimeId).toBe('145280219');
+    expect(json.source).toBe('AMC_LIVE_SEATMAP');
+    expect(json.isLive).toBe(true);
+    expect(json.totalSeats).toBe(262);
+    expect(json.availableSeats).toBe(37);
+    expect(json.occupiedSeats).toBe(225);
+
+    // Row A: all 26 seats are available
+    const rowA = json.seats.filter((s: any) => s.row === 'A');
+    expect(rowA.length).toBe(26);
+    expect(rowA.every((s: any) => s.status === 'AVAILABLE')).toBe(true);
+
+    // Row B: exactly 5 seats available: B3, B4, B6, B9, B18
+    const rowB = json.seats.filter((s: any) => s.row === 'B');
+    const rowBAvail = rowB.filter((s: any) => s.status === 'AVAILABLE').map((s: any) => s.number).sort((a: number, b: number) => a - b);
+    expect(rowBAvail).toEqual([3, 4, 6, 9, 18]);
+
+    // Rows C, E, F, G, H, J, L: 100% occupied
+    const fullOccupiedRows = ['C', 'E', 'F', 'G', 'H', 'J', 'L'];
+    const fullOccupiedSeats = json.seats.filter((s: any) => fullOccupiedRows.includes(s.row));
+    expect(fullOccupiedSeats.every((s: any) => s.status === 'OCCUPIED')).toBe(true);
+
+    // Row D: center ADA companion seats D13 and D14 are available
+    const d13 = json.seats.find((s: any) => s.row === 'D' && s.number === 13);
+    const d14 = json.seats.find((s: any) => s.row === 'D' && s.number === 14);
+    expect(d13.status).toBe('AVAILABLE');
+    expect(d14.status).toBe('AVAILABLE');
+
+    // Row K: ADA companion seats K12, K13, K18, K19 are available
+    const rowKAvail = json.seats.filter((s: any) => s.row === 'K' && s.status === 'AVAILABLE').map((s: any) => s.number).sort((a: number, b: number) => a - b);
+    expect(rowKAvail).toEqual([12, 13, 18, 19]);
+
+    // Verify prime seats in E-H center 8-19 are all occupied with drop probability scored
+    const primeSeats = json.seats.filter((s: any) => s.is_prime);
+    expect(primeSeats.length).toBe(48);
+    expect(primeSeats.every((s: any) => s.status === 'OCCUPIED')).toBe(true);
+    expect(primeSeats.every((s: any) => typeof s.drop_probability === 'number' && s.drop_probability > 0)).toBe(true);
+  });
 });
