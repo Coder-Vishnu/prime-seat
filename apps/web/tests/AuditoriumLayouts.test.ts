@@ -6,6 +6,7 @@ import {
   TYSONS_AUDITORIUM_9,
   TYSONS_AUDITORIUM_3_IMAX,
   TYSONS_AUDITORIUM_2_4DX,
+  TYSONS_AUDITORIUM_1_PRIME,
 } from '../src/data/auditoriums';
 
 describe('Milestone 9.0 Task 3 Verification: Exact PLF Auditorium Layouts', () => {
@@ -111,5 +112,24 @@ describe('Milestone 9.0 Task 3 Verification: Exact PLF Auditorium Layouts', () =
     const rowH = layout.seats.filter((s) => s.row === 'H');
     expect(rowH.length).toBe(12);
     expect(rowH.map((s) => s.number)).toEqual([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
+  });
+
+  it('verifies Auditorium 1 (Prime at AMC) exact 180-seat physical layout with recliners and prime sightlines', () => {
+    const layout = getAuditoriumLayout('tysons-aud-1-prime');
+    expect(layout.id).toBe('tysons-aud-1-prime');
+    expect(layout.totalPhysicalCapacity).toBe(180);
+    expect(layout.seats.length).toBe(180);
+    expect(layout.screenFormat).toBe('PRIME');
+    expect(layout.totalRows).toBe(10);
+    expect(layout.totalCols).toBe(20);
+
+    // Verify prime sightline sweet-spot in Rows E, F, G center (cols 6-15)
+    const primeSeats = layout.seats.filter((s) => s.is_prime);
+    expect(primeSeats.length).toBe(30); // 10 per row * 3 rows
+    expect(primeSeats.every((s) => ['E', 'F', 'G'].includes(s.row))).toBe(true);
+
+    // Verify ADA accessible seats on Row D
+    const adaSeats = layout.seats.filter((s) => s.row === 'D' && s.seat_type === 'Wheelchair');
+    expect(adaSeats.length).toBe(2);
   });
 });

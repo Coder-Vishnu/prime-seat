@@ -653,8 +653,70 @@ export const TYSONS_AUDITORIUM_11 = buildTysonsAuditorium11();
 export const TYSONS_AUDITORIUM_9 = buildTysonsAuditorium9();
 export const TYSONS_AUDITORIUM_3_IMAX = buildTysonsAuditorium3Imax();
 export const TYSONS_AUDITORIUM_2_4DX = buildTysonsAuditorium2FourDX();
+export const TYSONS_AUDITORIUM_1_PRIME = buildTysonsAuditorium1Prime();
 export const TYSONS_AUDITORIUM_7_3D = buildTysonsAuditorium7RealD3D();
 export const TYSONS_AUDITORIUM_6_LASER = buildTysonsAuditorium6Laser();
+
+/**
+ * Exact 180-seat physical layout for AMC Tysons Corner 16 Auditorium 1 (Prime at AMC).
+ * Features AMC Signature Recliners with subwoofer transducers, large format screen, and immersive sound.
+ */
+function buildTysonsAuditorium1Prime(): AuditoriumLayout {
+  const rowConfigs: { row: string; maxNum: number }[] = [
+    { row: 'A', maxNum: 16 },
+    { row: 'B', maxNum: 18 },
+    { row: 'C', maxNum: 18 },
+    { row: 'D', maxNum: 18 },
+    { row: 'E', maxNum: 20 },
+    { row: 'F', maxNum: 20 },
+    { row: 'G', maxNum: 20 },
+    { row: 'H', maxNum: 20 },
+    { row: 'J', maxNum: 16 }, // skips I
+    { row: 'K', maxNum: 14 },
+  ];
+
+  const totalCols = 20;
+  const seats: SeatData[] = [];
+
+  rowConfigs.forEach(({ row, maxNum }, rowIdx) => {
+    const rowOffset = Math.floor((totalCols - maxNum) / 2);
+    for (let num = 1; num <= maxNum; num++) {
+      const colIdx = rowOffset + (num - 1);
+      // Prime sightline sweet-spot: Rows E, F, G, center columns 6-15
+      const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 6 && num <= 15;
+      const isCenter = num >= 6 && num <= 15;
+      const isMid = row === 'D' || row === 'E' || row === 'F' || row === 'G';
+      const isOccupied = isMid && isCenter && num !== 10 && num !== 11;
+
+      let dropProb: number | undefined;
+      if (isOccupied && isPrime) {
+        dropProb = Number((0.44 + ((rowIdx * 9 + num * 13) % 46) / 100).toFixed(2));
+      }
+
+      seats.push({
+        row,
+        number: num,
+        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        seat_type: row === 'D' && (num === 9 || num === 10) ? 'Wheelchair' : 'AMC Signature Recliner',
+        is_prime: isPrime,
+        drop_probability: dropProb,
+        grid_row: rowIdx,
+        grid_col: colIdx,
+      });
+    }
+  });
+
+  return {
+    id: 'tysons-aud-1-prime',
+    name: 'Auditorium 1 (Prime at AMC Tysons Corner 16)',
+    auditoriumNumber: 1,
+    screenFormat: 'PRIME',
+    totalRows: rowConfigs.length,
+    totalCols,
+    totalPhysicalCapacity: seats.length, // exactly 180 seats
+    seats,
+  };
+}
 
 /**
  * Retrieves the auditorium layout by ID, routing accurately to all PLF & RealD auditoriums.
@@ -675,6 +737,13 @@ export function getAuditoriumLayout(auditoriumId: string): AuditoriumLayout {
   }
   if (auditoriumId === 'tysons-aud-2-4dx' || auditoriumId.includes('4dx')) {
     return TYSONS_AUDITORIUM_2_4DX;
+  }
+  if (
+    auditoriumId === 'tysons-aud-1-prime' ||
+    auditoriumId.includes('aud-1') ||
+    auditoriumId.includes('prime')
+  ) {
+    return TYSONS_AUDITORIUM_1_PRIME;
   }
   if (
     auditoriumId === 'tysons-aud-7-3d' ||
