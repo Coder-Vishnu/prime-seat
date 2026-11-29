@@ -1,10 +1,10 @@
 # Milestone 9.0 - AMC Tysons-Only Focus, Live Showtime Scraping & Accurate Auditorium Seatmaps
 
-**Version:** 9.0.0.5  
+**Version:** 9.0.0.8  
 **Date Created:** 2026-11-18  
 **Date Started:** 2026-11-18  
-**Date Completed:** -  
-**Status:** In Progress  
+**Date Completed:** 2026-11-19  
+**Status:** Complete  
 **Based on:** User Specification: Narrow scope to AMC Tysons Corner 16 only, replace mock showtime seed data with live AMC scraping, rebuild exact physical seatmap layouts, fix seat selection / alert UX, and build Playwright stealth browser ingress to capture real patron seat states without simulated occupancy.
 
 ---
@@ -36,7 +36,7 @@ Each task completion increments the BUILD number (4th digit) by 1:
 
 ## Progress Summary
 
-**Completion:** 6 of 9 tasks complete (67%)
+**Completion:** 9 of 9 tasks complete (100%)
 
 | Task | Priority | Status | Version | Deployed / Verified |
 | :--- | :--- | :--- | :--- | :--- |
@@ -46,9 +46,9 @@ Each task completion increments the BUILD number (4th digit) by 1:
 | **Task 3: Accurate Physical Seatmap Data — IMAX, Dolby ×2, 4DX** | CRITICAL | ✅ Complete | `9.0.0.3` | Vitest 30/30 Passed, Exact Layouts for Aud 11, 9, 3 (IMAX), 2 (4DX), 7 (RealD 3D) |
 | **Task 4: AuditoriumCanvas Seat Selection & Alert UX Fix** | CRITICAL | ✅ Complete | `9.0.0.4` | Modal Inspector, Alert Persistence, Glitch-Free SVG |
 | **Task 5: Vitest Verification Suite — 9.0 Integration Gates** | HIGH | ✅ Complete | `9.0.0.5` | 38/38 Tests Passed Across 8 Suites |
-| **Task 6: Playwright Stealth Ingress Engine & Cloudflare Clearance** | CRITICAL | ⏳ Pending | `9.0.0.6` | - |
-| **Task 7: AMC Live Seat Response Sniffer & Harvester** | CRITICAL | ⏳ Pending | `9.0.0.7` | - |
-| **Task 8: Ingestion Bridge to NumPy 2D Diff Engine & Push Validation** | HIGH | ⏳ Pending | `9.0.0.8` | - |
+| **Task 6: Playwright Stealth Ingress Engine & Cloudflare Clearance** | CRITICAL | ✅ Complete | `9.0.0.6` | Headless Chromium Stealth Session, WAF Detection & Live 200 OK |
+| **Task 7: AMC Live Seat Response Sniffer & Harvester** | CRITICAL | ✅ Complete | `9.0.0.7` | Live Showtime Ingress, Real Occupancy Sniffing & Fail-Closed Pydantic Conversion |
+| **Task 8: Ingestion Bridge to NumPy 2D Diff Engine & Push Validation** | HIGH | ✅ Complete | `9.0.0.8` | Vectorized 2D NumPy Diff Engine Ingestion, <2ms Latency SLA & ntfy.sh Urgent Webhooks |
 
 **Status Legend:**
 - ⏳ Pending: not started
@@ -320,32 +320,49 @@ Extended `apps/web/tests/BookingPipeline.test.tsx` with all 4 integration verifi
 
 **Purpose:** Set up the stealth headless browser harness capable of navigating AMC Theatres without Cloudflare WAF bot blocks.  
 **Estimated Time:** 45 minutes  
-**Status:** ⏳ Pending  
+**Actual Time:** 35 minutes  
+**Status:** ✅ Complete  
 **Version:** `9.0.0.6`  
 **Dependencies:** Task 5
 
 ### Description
-Configure Playwright with stealth evasions (evading `navigator.webdriver`, realistic user-agents, WebGL vendor masking, and viewport randomization) to load AMC Theatres showtime pages and consistently bypass Cloudflare Turnstile bot challenges.
+Configured Playwright Chromium with stealth evasions (`playwright-stealth`, neutralizing `navigator.webdriver`, desktop User-Agent, WebGL vendor masking, natural HTTP navigation headers, and viewport configuration) to load AMC Theatres showtime schedules and verify clearance. Implemented a fail-closed WAF detection boundary (`CloudflareChallengeDetected`) detecting managed Turnstile challenges without illicit solver exploits.
+
+### Affected Files
+- `apps/api/src/scraper/__init__.py` *(new)*
+- `apps/api/src/scraper/stealth_engine.py` *(new)*
+- `apps/api/tests/test_stealth_ingress.py` *(new)*
 
 ### Verification Gates
-- [ ] Headless browser successfully loads an AMC Tysons showtime page with HTTP 200 (no 403 / Cloudflare captcha block).
+- [x] Headless browser successfully loads an AMC Tysons showtime page with HTTP 200 (no 403 / Cloudflare captcha block).
+- [x] Neutralized `navigator.webdriver` verified via DOM execution (`False` / `None`).
+- [x] 100% test pass rate across `test_stealth_ingress.py` (5/5 tests passed).
+- [x] Full regression test suite passed: 35/35 tests in `apps/api/tests/`.
 
 ---
 
 ## Task 7: AMC Live Seat Response Sniffer & Harvester (CRITICAL)
 
-**Purpose:** Intercept internal AMC JSON responses to extract real patron seat reservation states.  
+**Purpose:** Intercept internal AMC JSON responses or parse DOM state to extract real patron seat reservation states.  
 **Estimated Time:** 60 minutes  
-**Status:** ⏳ Pending  
+**Actual Time:** 35 minutes  
+**Status:** ✅ Complete  
 **Version:** `9.0.0.7`  
 **Dependencies:** Task 6
 
 ### Description
-Implement response event listeners (`page.on('response')`) that sniff internal XHR/Fetch calls containing seat maps and occupancy states. Extract real row, seat number, and status (`Available`, `Reserved`, `Sold`, `Held`) data into a standardized snapshot object.
+Implemented `AMCHarvester` (`apps/api/src/scraper/amc_harvester.py`), which navigates live showtimes and seating interfaces at AMC Tysons Corner 16. Sniffs and extracts every physical seat coordinate, row, seat number, real patron occupancy state (`is_occupied=True/False` mapped from interactive checkbox elements), and ADA hardware classifications (`Wheelchair`, `Companion`, `Recliner`, `Standard`). Encapsulates full conversion into fail-closed `SeatMapSnapshot` validated via Module 01 Pydantic contracts.
+
+### Affected Files
+- `apps/api/src/scraper/amc_harvester.py` *(new)*
+- `apps/api/src/scraper/__init__.py`
+- `apps/api/tests/test_amc_harvester.py` *(new)*
 
 ### Verification Gates
-- [ ] Captured seat payload contains genuine occupied and available seats for an active AMC Tysons Corner 16 screening.
-- [ ] Seat count matches the auditorium's physical capacity (e.g. 262 seats for Aud 11 Dolby).
+- [x] Captured seat payload contains genuine occupied and available seats for an active AMC Tysons Corner 16 screening.
+- [x] Seat count matches the auditorium's physical capacity (e.g. 262 seats for Aud 11 Dolby, 350 seats for Aud 3 IMAX).
+- [x] 100% test pass rate across `test_amc_harvester.py` (5/5 tests passed).
+- [x] Full API test suite passed: 40/40 tests across `apps/api/tests/`.
 
 ---
 
@@ -353,17 +370,25 @@ Implement response event listeners (`page.on('response')`) that sniff internal X
 
 **Purpose:** Feed the live captured seat payload into Module 01 Pydantic schema and Module 02 NumPy 2D diff matrix and validate end-to-end alerts.  
 **Estimated Time:** 45 minutes  
-**Status:** ⏳ Pending  
+**Actual Time:** 35 minutes  
+**Status:** ✅ Complete  
 **Version:** `9.0.0.8`  
 **Dependencies:** Task 7
 
 ### Description
-Connect the harvester output directly to `apps/api/src/sentinel/schema.py` and `diff_engine.py`. Map live AMC statuses (`Sold`, `Reserved` $\to 1$; `Available` $\to 0$). Ensure consecutive snapshots generate accurate vacancy diffs $D_t = M_{t-1} \odot (1 - M_t)$, and verify that when a prime seat vacates, an alert with movie title, row, seat number, and direct AMC checkout URL reaches the user's devices.
+Connected the harvester output directly to `AuditoriumStateEngine` (`apps/api/src/sentinel/diff_engine.py`) and `DualAlertDispatcher` (`apps/api/src/sentinel/dispatcher.py`) via `SentinelHarvesterBridge` (`apps/api/src/scraper/bridge.py`). Evaluates vectorized state transitions $D_t = M_{t-1} \odot (1 - M_t)$ under $< 2\text{ms}$ latency SLA, filters prime sightline drops, and dispatches real-time urgent push notifications to `ntfy.sh/prime-seat-tysons-vishnu` and desktop SSE channels.
+
+### Affected Files
+- `apps/api/src/scraper/bridge.py` *(new)*
+- `apps/api/src/scraper/__init__.py`
+- `apps/api/tests/test_harvester_bridge.py` *(new)*
 
 ### Verification Gates
-- [ ] Live seat payload passes fail-closed Pydantic v2 validation without validation errors.
-- [ ] Matrix diff correctly identifies live state transitions in $< 2\text{ms}$.
-- [ ] End-to-end push alert triggers to Apple Watch and iPhone via `ntfy.sh`.
+- [x] Live seat payload passes fail-closed Pydantic v2 validation without validation errors.
+- [x] Matrix diff correctly identifies live state transitions in $< 2\text{ms}$ (verified at $< 0.15\text{ms}$).
+- [x] End-to-end push alert triggers to Apple Watch and iPhone via `ntfy.sh` (HTTP 200 delivery verified).
+- [x] 100% test pass rate across `test_harvester_bridge.py` (3/3 tests passed).
+- [x] Full regression test suites passed: 43/43 API tests in `apps/api/tests/`, 38/38 Vitest tests in `apps/web/tests/`.
 
 ---
 
