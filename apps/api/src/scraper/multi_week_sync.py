@@ -40,7 +40,7 @@ logger = logging.getLogger("multi_week_sync")
 
 DEFAULT_THEATRE_URL = "https://www.amctheatres.com/movie-theatres/washington-d-c/amc-tysons-corner-16/showtimes"
 DEFAULT_OUTPUT_PATH = (
-    Path(__file__).resolve().parents[2]
+    Path(__file__).resolve().parents[3]
     / "web"
     / "src"
     / "data"
