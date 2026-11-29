@@ -29,11 +29,11 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r apps/api/requirements.txt
-          playwright install --with-deps chromium
+          python -m playwright install --with-deps chromium
 
       - name: Execute Multi-Week Rolling Schedule Sync
         run: |
-          python apps/api/src/scraper/multi_week_sync.py --days 38
+          python apps/api/src/scraper/multi_week_sync.py --days 38 --output apps/web/src/data/tysons_schedule_db.json
 
       - name: Commit & Push Updated Schedule Database
         run: |
@@ -42,7 +42,7 @@ jobs:
           git add apps/web/src/data/tysons_schedule_db.json
           if ! git diff --cached --quiet; then
             git commit -m "chore(sync): automated rolling schedule update [skip ci]"
-            git push
+            git push origin main
             echo "✓ Pushed updated showtime database to repository."
           else
             echo "✓ Schedule is already up to date for today."
