@@ -124,6 +124,38 @@ async function fetchDirectAmcSeatmap(showtimeId: string): Promise<any | null> {
   }
 }
 
+/**
+ * Fetches real-time seat snapshot published by the background scraper daemon from Upstash Redis / Vercel KV.
+ */
+async function fetchFromUpstashRedis(showtimeId: string): Promise<any | null> {
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+
+  if (!url || !token) return null;
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 1200);
+
+    const redisRes = await fetch(`${url.replace(/\/$/, '')}/get/prime-seat:seats:${showtimeId}`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    clearTimeout(timeoutId);
+
+    if (redisRes.ok) {
+      const data = await redisRes.json();
+      if (data && data.result) {
+        return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+      }
+    }
+  } catch (err) {
+    console.warn('[LiveSeatsApi] Upstash Redis read error:', err);
+  }
+  return null;
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const showtimeId = searchParams.get('showtimeId') || '';
@@ -148,7 +180,43 @@ export async function GET(request: NextRequest) {
   const effectiveAuditoriumId = showtimeMeta?.auditoriumId || auditoriumId;
   const layout = getAuditoriumLayout(effectiveAuditoriumId);
 
-  // 2. Check verified live seat snapshots (Instant 0-latency ground truth)
+  // 2. Check Upstash Redis (Autonomous Live Scraping Daemon)
+  const redisSnapshot = await fetchFromUpstashRedis(showtimeId);
+  if (redisSnapshot && Array.isArray(redisSnapshot.occupiedSeatKeys)) {
+    const hyd = hydrateLayoutWithKeys(layout, {
+      occupiedKeys: redisSnapshot.occupiedSeatKeys,
+      showtimeId,
+    });
+
+    const payload = {
+      showtimeId,
+      isLive: true,
+      source: 'LIVE_REDIS_DAEMON',
+      movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
+      auditoriumName: layout.name,
+      screenFormat: layout.screenFormat,
+      totalSeats: layout.totalPhysicalCapacity,
+      occupiedSeats: hyd.occupiedCount,
+      availableSeats: hyd.availableCount,
+      seats: hyd.seats,
+      capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
+    };
+
+    snapshotCache.set(showtimeId, {
+      timestamp: now,
+      data: payload,
+    });
+
+    return NextResponse.json(
+      {
+        ...payload,
+        cached: false,
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  // 3. Check verified live seat snapshots (Instant 0-latency ground truth)
   const exactSnapshot = (liveSnapshots as Record<string, any>)[showtimeId];
   if (exactSnapshot) {
     let seats: SeatData[] = [];
