@@ -1,5 +1,6 @@
 // apps/web/src/app/api/seats/live/route.ts
 import { NextRequest, NextResponse } from 'next/server';
+import { createClient } from 'redis';
 import { getAuditoriumLayout, AuditoriumLayout } from '@/data/auditoriums';
 import liveSnapshots from '@/data/live_seat_snapshots.json';
 import scheduleDb from '@/data/tysons_schedule_db.json';
@@ -124,35 +125,82 @@ async function fetchDirectAmcSeatmap(showtimeId: string): Promise<any | null> {
   }
 }
 
+let redisClient: ReturnType<typeof createClient> | null = null;
+let redisConnectPromise: Promise<any> | null = null;
+
+async function getRedisClient() {
+  const redisUrl = process.env.REDIS_URL;
+  if (!redisUrl || redisUrl.includes('[SENSITIVE]')) {
+    return null;
+  }
+  if (!redisClient) {
+    try {
+      redisClient = createClient({
+        url: redisUrl,
+        socket: {
+          connectTimeout: 2500,
+        },
+      });
+      redisClient.on('error', (err) => {
+        console.warn('[Redis] Connection warning:', err);
+      });
+      redisConnectPromise = redisClient.connect().catch((err) => {
+        console.warn('[Redis] Initial connect failed:', err);
+        redisClient = null;
+        redisConnectPromise = null;
+      });
+      await redisConnectPromise;
+    } catch {
+      redisClient = null;
+    }
+  }
+  return redisClient;
+}
+
 /**
- * Fetches real-time seat snapshot published by the background scraper daemon from Upstash Redis / Vercel KV.
+ * Fetches real-time seat snapshot published by the background scraper daemon from Redis.
  */
-async function fetchFromUpstashRedis(showtimeId: string): Promise<any | null> {
-  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
-
-  if (!url || !token) return null;
-
+async function fetchFromRedis(showtimeId: string): Promise<any | null> {
+  // 1. Direct Redis connection via REDIS_URL
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 1200);
-
-    const redisRes = await fetch(`${url.replace(/\/$/, '')}/get/prime-seat:seats:${showtimeId}`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
-
-    if (redisRes.ok) {
-      const data = await redisRes.json();
-      if (data && data.result) {
-        return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+    const client = await getRedisClient();
+    if (client && client.isOpen) {
+      const val = await client.get(`prime-seat:seats:${showtimeId}`);
+      if (val) {
+        return typeof val === 'string' ? JSON.parse(val) : val;
       }
     }
   } catch (err) {
-    console.warn('[LiveSeatsApi] Upstash Redis read error:', err);
+    console.warn('[LiveSeatsApi] Redis client query error:', err);
   }
+
+  // 2. Fallback to Upstash REST API if configured
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+
+  if (url && token && !url.includes('[SENSITIVE]')) {
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 1200);
+
+      const redisRes = await fetch(`${url.replace(/\/$/, '')}/get/prime-seat:seats:${showtimeId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      clearTimeout(timeoutId);
+
+      if (redisRes.ok) {
+        const data = await redisRes.json();
+        if (data && data.result) {
+          return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+        }
+      }
+    } catch (err) {
+      console.warn('[LiveSeatsApi] Upstash Redis read error:', err);
+    }
+  }
+
   return null;
 }
 
@@ -180,8 +228,8 @@ export async function GET(request: NextRequest) {
   const effectiveAuditoriumId = showtimeMeta?.auditoriumId || auditoriumId;
   const layout = getAuditoriumLayout(effectiveAuditoriumId);
 
-  // 2. Check Upstash Redis (Autonomous Live Scraping Daemon)
-  const redisSnapshot = await fetchFromUpstashRedis(showtimeId);
+  // 2. Check Upstash / Cloud Redis (Autonomous Live Scraping Daemon)
+  const redisSnapshot = await fetchFromRedis(showtimeId);
   if (redisSnapshot && Array.isArray(redisSnapshot.occupiedSeatKeys)) {
     const hyd = hydrateLayoutWithKeys(layout, {
       occupiedKeys: redisSnapshot.occupiedSeatKeys,
