@@ -1131,7 +1131,7 @@
         "auditoriumId": "tysons-aud-11-dolby",
         "auditoriumName": "Auditorium 11 (Dolby Cinema)",
         "totalSeats": 262,
-        "availableSeats": 249,
+        "availableSeats": 237,
         "primeAvailableSeats": 5,
         "checkoutUrl": "https://www.amctheatres.com/showtimes/148208230"
       },

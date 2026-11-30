@@ -8,11 +8,17 @@
     "auditoriumName": "Auditorium 11 (Dolby Cinema at AMC Tysons Corner 16)",
     "screenFormat": "DOLBY_CINEMA",
     "totalSeats": 262,
-    "occupiedSeats": 13,
-    "availableSeats": 249,
-    "capturedAt": "2026-11-29T23:30:00Z",
+    "occupiedSeats": 25,
+    "availableSeats": 237,
+    "capturedAt": "2026-11-29T23:45:00Z",
     "occupiedSeatKeys": [
-      "E14", "F14", "F15", "F16", "G13", "G14", "H13", "H14", "K11", "L3", "L4", "L5", "L6"
+      "E12",
+      "F11", "F12", "F13", "F14",
+      "G13", "G14", "G15", "G17", "G18",
+      "H11", "H13", "H14",
+      "J13", "J14", "J15", "J16", "J17", "J18",
+      "K15",
+      "L7", "L8", "L9", "L15", "L16"
     ]
   },
   "146117952": {
