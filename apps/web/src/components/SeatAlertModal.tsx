@@ -4,6 +4,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { SeatData } from '../hooks/useAuditoriumStream';
 import { Showtime, Movie } from '../data/showtimes';
+import { useUser } from '../context/UserContext';
 
 export interface SavedAlert {
   id: string;
@@ -72,6 +73,7 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
   onClose,
   onArmAlerts,
 }) => {
+  const { user } = useUser();
   const [isAlertSet, setIsAlertSet] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -108,19 +110,53 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
       );
       setIsAlertSet(exists);
     }
-  }, [targetSeats, showtime, isMulti, singleSeat]);
+
+    // Also query Cloud Redis /api/alerts if user is active
+    if (user?.id) {
+      fetch(`/api/alerts?userId=${encodeURIComponent(user.id)}&showtimeId=${encodeURIComponent(showtime.id)}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (data && data.success && Array.isArray(data.alerts) && data.alerts.length > 0) {
+            const hasServerMatch = targetSeats.some((s) =>
+              data.alerts.some(
+                (a: any) => a.showtimeId === showtime.id && a.row === s.row && a.seatNumber === s.number
+              )
+            );
+            if (hasServerMatch) {
+              setIsAlertSet(true);
+            }
+          }
+        })
+        .catch(() => {});
+    }
+  }, [targetSeats, showtime, isMulti, singleSeat, user?.id]);
 
   if (targetSeats.length === 0 || !showtime) return null;
 
   const handleToggleAlert = () => {
+    const currentUserId = user?.id || 'usr_guest';
+    const currentTopic = user?.topic || 'prime-seat-tysons-vishnu';
+
     if (isAlertSet) {
       targetSeats.forEach((s) => {
         removeAlert(showtime.id, s.row, s.number);
+        // Delete from Cloud Redis
+        fetch('/api/alerts', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            userId: currentUserId,
+            showtimeId: showtime.id,
+            row: s.row,
+            seatNumber: s.number,
+          }),
+        }).catch(() => {});
       });
       setIsAlertSet(false);
       setToastMessage(isMulti ? 'Watchlist alerts removed.' : 'Alert removed.');
       if (onArmAlerts) onArmAlerts([]);
     } else {
+      const alertRecords: any[] = [];
       targetSeats.forEach((s) => {
         const newAlert: SavedAlert = {
           id: `${showtime.id}-${s.row}-${s.number}`,
@@ -136,7 +172,32 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
           createdAt: new Date().toISOString(),
         };
         saveAlert(newAlert);
+
+        alertRecords.push({
+          id: `alert_${currentUserId}_${showtime.id}_${s.row}${s.number}`,
+          userId: currentUserId,
+          showtimeId: showtime.id,
+          movieTitle: movie?.title || 'Feature Movie',
+          showtime: showtime.time,
+          format: showtime.format,
+          auditoriumName: auditoriumName || showtime.auditoriumName,
+          row: s.row,
+          seatNumber: s.number,
+          isPrime: s.is_prime,
+          dropProbability: s.drop_probability,
+          status: 'ARMED',
+          topic: currentTopic,
+          createdAt: new Date().toISOString(),
+        });
       });
+
+      // Persist to Cloud Redis
+      fetch('/api/alerts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(alertRecords),
+      }).catch(() => {});
+
       setIsAlertSet(true);
       setToastMessage(
         isMulti
