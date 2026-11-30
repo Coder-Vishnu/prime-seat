@@ -231,6 +231,8 @@ describe('Milestone 7.0 Verification Gates: AuditoriumCanvas Engine', () => {
         totalCols={20}
         screenFormat="DOLBY_CINEMA"
         selectedSeats={selected}
+        latestDrop={null}
+        heatmapMode={false}
       />
     );
 
@@ -252,6 +254,8 @@ describe('Milestone 7.0 Verification Gates: AuditoriumCanvas Engine', () => {
         totalRows={10}
         totalCols={20}
         screenFormat="DOLBY_CINEMA"
+        latestDrop={null}
+        heatmapMode={false}
       />
     );
 
