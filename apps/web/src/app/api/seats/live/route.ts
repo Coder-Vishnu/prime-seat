@@ -5,6 +5,15 @@ import liveSnapshots from '@/data/live_seat_snapshots.json';
 import scheduleDb from '@/data/tysons_schedule_db.json';
 import { SeatData } from '@/hooks/useAuditoriumStream';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
+  Pragma: 'no-cache',
+  Expires: '0',
+};
+
 interface CachedSeatSnapshot {
   timestamp: number;
   data: any;
@@ -187,10 +196,13 @@ export async function GET(request: NextRequest) {
       data: payload,
     });
 
-    return NextResponse.json({
-      ...payload,
-      cached: false,
-    });
+    return NextResponse.json(
+      {
+        ...payload,
+        cached: false,
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   }
 
   // 3. Option 1: Direct AMC Mobile API Ingress
@@ -226,7 +238,7 @@ export async function GET(request: NextRequest) {
       data: payload,
     });
 
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { headers: NO_CACHE_HEADERS });
   }
 
   // 4. Default Architectural Seating (No fake mock clusters)
@@ -257,5 +269,5 @@ export async function GET(request: NextRequest) {
     data: payload,
   });
 
-  return NextResponse.json(payload);
+  return NextResponse.json(payload, { headers: NO_CACHE_HEADERS });
 }
