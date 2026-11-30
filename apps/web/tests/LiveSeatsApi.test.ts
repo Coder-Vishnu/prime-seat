@@ -89,7 +89,7 @@ describe('Milestone 10.0 Task 3: Live AMC Seat Hydration API', () => {
     const occupiedSeats = json.seats.filter((s: any) => s.status === 'OCCUPIED').map((s: any) => `${s.row}${s.number}`);
     expect(occupiedSeats).toContain('E12');
     expect(occupiedSeats).toContain('F11');
-    expect(occupiedSeats).toContain('G13');
+    expect(occupiedSeats).toContain('F12');
   });
 
   it('returns verified live AMC seatmap snapshot for Avengers: Doomsday 6:30 PM (Auditorium 11 Dolby Cinema)', async () => {

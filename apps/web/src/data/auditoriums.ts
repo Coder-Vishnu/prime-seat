@@ -724,7 +724,7 @@ function buildTysonsAuditorium1Prime(): AuditoriumLayout {
   rowConfigs.forEach(({ row, maxNum }, rowIdx) => {
     const rowOffset = Math.floor((totalCols - maxNum) / 2);
     for (let num = 1; num <= maxNum; num++) {
-      const colIdx = rowOffset + (num - 1);
+      const colIdx = rowOffset + (maxNum - num);
       // Prime sightline sweet-spot: Rows E, F, G, center columns 6-15
       const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 6 && num <= 15;
       seats.push({

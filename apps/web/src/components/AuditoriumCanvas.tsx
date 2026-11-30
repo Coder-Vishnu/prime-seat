@@ -238,9 +238,25 @@ export const AuditoriumCanvas: React.FC<AuditoriumCanvasProps> = ({
 
           let colIdx: number;
           if (seat.grid_col !== undefined && seat.grid_col < totalCols) {
-            colIdx = seat.grid_col;
+            // Ensure seat numbers always go from right to left (1 on the right, higher numbers to the left)
+            const seat1 = rowSeats.find((s) => s.number === 1);
+            const seatMax = rowSeats[0]; // rowSeats is sorted descending by seat number
+            if (
+              seat1 &&
+              seatMax &&
+              seat1.grid_col !== undefined &&
+              seatMax.grid_col !== undefined &&
+              seat1.grid_col < seatMax.grid_col
+            ) {
+              // Invert grid_col so seat 1 is placed on the right and higher numbers to the left
+              colIdx = seatMax.grid_col + seat1.grid_col - seat.grid_col;
+            } else {
+              colIdx = seat.grid_col;
+            }
           } else {
             // Dynamic centering for live seats without pre-computed grid_col
+            // rowSeats is sorted descending by seat number (max at index 0, seat 1 at end)
+            // This places seat 1 on the right and higher numbers to the left
             const rowCount = rowSeats.length;
             const rowOffset = Math.max(0, Math.floor((totalCols - rowCount) / 2));
             colIdx = rowOffset + (idxInRow >= 0 ? idxInRow : 0);
