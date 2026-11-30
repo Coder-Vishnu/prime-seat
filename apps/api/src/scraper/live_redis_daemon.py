@@ -85,12 +85,7 @@ class LiveRedisDaemon:
         )
         self.poll_interval = poll_interval
         self.ntfy_topic = ntfy_topic or env.get("NTFY_TOPIC", "prime-seat-tysons-vishnu")
-        self.target_showtimes = target_showtimes or [
-            "148208230",  # The Hunger Games 6:40 PM Dolby Cinema
-            "146117952",  # Dune: Part Three Dec 18 8:25 AM IMAX
-            "145280219",  # Avengers: Doomsday Dolby Cinema
-            "148604265",  # Focker In-Law Standard Digital
-        ]
+        self.target_showtimes = target_showtimes or self.load_priority_showtimes()
 
         self._redis_client: Optional[redis.Redis] = None
         if self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://"):
@@ -104,6 +99,48 @@ class LiveRedisDaemon:
         self.is_running = False
         self._session: Optional[StealthBrowserSession] = None
         self._http_client = httpx.AsyncClient(timeout=10.0)
+
+    def load_priority_showtimes(self) -> List[str]:
+        """Dynamically discovers active showtimes from tysons_schedule_db.json.
+        Prioritizes:
+        1. Today's and tomorrow's high-demand Dolby Cinema and IMAX Laser screenings.
+        2. High-demand tentpole showtimes (Avengers: Doomsday, Dune: Part Three, Hunger Games).
+        3. Standard screenings.
+        """
+        discovered = set()
+        
+        # Base tentpole anchors
+        discovered.add("148208230")  # Hunger Games Nov 30 6:40 PM Dolby Cinema
+        discovered.add("146117952")  # Dune: Part Three Dec 18 8:25 AM IMAX
+        discovered.add("145280219")  # Avengers: Doomsday Dolby Cinema
+        discovered.add("148604265")  # Focker In-Law Standard Digital
+
+        if SCHEDULE_DB_PATH.exists():
+            try:
+                with open(SCHEDULE_DB_PATH, "r", encoding="utf-8") as f:
+                    db = json.load(f)
+                dates_dict = db.get("dates", {})
+                
+                # Check today, tomorrow, and opening dates
+                now_utc = datetime.now(timezone.utc)
+                date_keys = [
+                    now_utc.strftime("%Y-%m-%d"),
+                    "2026-11-30",
+                    "2026-12-01",
+                    "2026-12-18",
+                ]
+
+                for d in date_keys:
+                    for s in dates_dict.get(d, []):
+                        fmt = s.get("format", "")
+                        sid = str(s.get("id", ""))
+                        if sid and sid.isdigit() and (fmt in ["DOLBY_CINEMA", "IMAX_LASER", "PRIME"]):
+                            discovered.add(sid)
+            except Exception as e:
+                logger.warning("Could not parse schedule DB: %s", e)
+
+        # Cap rotation to top 15 showtimes to prevent rate limits
+        return sorted(list(discovered))[:15]
 
     def check_on_demand_queue(self) -> Optional[str]:
         """Pops an on-demand requested showtime ID from Redis queue if available."""
