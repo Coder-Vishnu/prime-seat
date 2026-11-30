@@ -37,6 +37,7 @@ class StealthBrowserConfig:
     """Configuration parameters for the Playwright stealth browser."""
     headless: bool = True
     user_data_dir: Optional[str] = None
+    cdp_url: Optional[str] = None
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -94,6 +95,11 @@ class StealthBrowserSession:
 
         self._playwright_cm = self._stealth.use_async(async_playwright())
         self._playwright = await self._playwright_cm.__aenter__()
+
+        if self.config.cdp_url:
+            self._browser = await self._playwright.chromium.connect_over_cdp(self.config.cdp_url)
+            self._context = self._browser.contexts[0] if self._browser.contexts else await self._browser.new_context()
+            return
 
         session_dir = self.config.user_data_dir or str(
             Path(__file__).resolve().parents[4] / "state" / "browser_session"

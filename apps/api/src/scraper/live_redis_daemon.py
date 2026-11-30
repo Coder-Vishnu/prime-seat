@@ -79,8 +79,10 @@ class LiveRedisDaemon:
         poll_interval: int = 45,
         ntfy_topic: str = "prime-seat-tysons-vishnu",
         target_showtimes: Optional[List[str]] = None,
+        cdp_url: Optional[str] = None,
     ):
         env = load_env_local()
+        self.cdp_url = cdp_url or os.getenv("CHROME_CDP_URL") or env.get("CHROME_CDP_URL") or ""
         self.redis_url = (
             redis_url
             or os.getenv("REDIS_URL")
@@ -190,7 +192,11 @@ class LiveRedisDaemon:
         logger.info("Mobile Push Channel : https://ntfy.sh/%s", self.ntfy_topic)
         logger.info("=" * 65)
 
-        config = StealthBrowserConfig(headless=True, timeout_ms=35000)
+        config = StealthBrowserConfig(
+            headless=True,
+            timeout_ms=35000,
+            cdp_url=self.cdp_url if self.cdp_url else None,
+        )
         self._session = StealthBrowserSession(config=config)
         await self._session.start()
 
@@ -624,6 +630,7 @@ def main():
     parser.add_argument("--redis-token", type=str, default="", help="Upstash Redis REST Token")
     parser.add_argument("--topic", type=str, default="prime-seat-tysons-vishnu", help="ntfy.sh push alert topic")
     parser.add_argument("--showtimes", nargs="+", help="Specific showtime IDs to monitor")
+    parser.add_argument("--cdp", type=str, default="", help="Optional Chrome DevTools Protocol URL (e.g. http://localhost:9222) to attach to real Chrome")
     args = parser.parse_args()
 
     daemon = LiveRedisDaemon(
@@ -632,6 +639,7 @@ def main():
         poll_interval=args.interval,
         ntfy_topic=args.topic,
         target_showtimes=args.showtimes,
+        cdp_url=args.cdp,
     )
 
     loop = asyncio.new_event_loop()
