@@ -1,0 +1,381 @@
+"""
+apps/api/src/scraper/live_redis_daemon.py
+Autonomous real-time scraping daemon for PrimeSeat.
+Continuously monitors high-demand AMC Tysons Corner 16 showtimes using
+stealth Playwright, captures live patron bookings directly from AMC's DOM,
+and publishes real-time seat states to Upstash Redis (Serverless KV) & local cache.
+Also dispatches instant mobile alerts via ntfy.sh when occupied seats drop.
+"""
+
+import argparse
+import asyncio
+import json
+import logging
+import os
+import signal
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Set
+
+import httpx
+
+# Configure logging
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%H:%M:%S",
+)
+logger = logging.getLogger("LiveRedisDaemon")
+
+# Paths
+REPO_ROOT = Path(__file__).resolve().parents[4]
+WEB_DATA_DIR = REPO_ROOT / "apps" / "web" / "src" / "data"
+SNAPSHOTS_PATH = WEB_DATA_DIR / "live_seat_snapshots.json"
+SCHEDULE_DB_PATH = WEB_DATA_DIR / "tysons_schedule_db.json"
+ENV_LOCAL_PATH = REPO_ROOT / "apps" / "web" / ".env.local"
+
+# Add scraper path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scraper.stealth_engine import StealthBrowserSession, StealthBrowserConfig
+
+
+def load_env_local() -> Dict[str, str]:
+    """Loads environment variables from apps/web/.env.local if present."""
+    env_vars = {}
+    if ENV_LOCAL_PATH.exists():
+        with open(ENV_LOCAL_PATH, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    env_vars[k.strip()] = v.strip().strip("'\"")
+    return env_vars
+
+
+class LiveRedisDaemon:
+    def __init__(
+        self,
+        redis_url: Optional[str] = None,
+        redis_token: Optional[str] = None,
+        poll_interval: int = 45,
+        ntfy_topic: str = "prime-seat-tysons-vishnu",
+        target_showtimes: Optional[List[str]] = None,
+    ):
+        env = load_env_local()
+        self.redis_url = (
+            redis_url
+            or os.getenv("UPSTASH_REDIS_REST_URL")
+            or os.getenv("KV_REST_API_URL")
+            or env.get("UPSTASH_REDIS_REST_URL")
+            or env.get("KV_REST_API_URL")
+            or ""
+        ).rstrip("/")
+        self.redis_token = (
+            redis_token
+            or os.getenv("UPSTASH_REDIS_REST_TOKEN")
+            or os.getenv("KV_REST_API_TOKEN")
+            or env.get("UPSTASH_REDIS_REST_TOKEN")
+            or env.get("KV_REST_API_TOKEN")
+            or ""
+        )
+        self.poll_interval = poll_interval
+        self.ntfy_topic = ntfy_topic or env.get("NTFY_TOPIC", "prime-seat-tysons-vishnu")
+        self.target_showtimes = target_showtimes or [
+            "148208230",  # The Hunger Games 6:40 PM Dolby Cinema
+            "146117952",  # Dune: Part Three Dec 18 8:25 AM IMAX
+            "145280219",  # Avengers: Doomsday Dolby Cinema
+        ]
+
+        self.previous_occupied: Dict[str, Set[str]] = {}
+        self.is_running = False
+        self._session: Optional[StealthBrowserSession] = None
+        self._http_client = httpx.AsyncClient(timeout=10.0)
+
+    async def start(self) -> None:
+        """Starts the autonomous daemon loop."""
+        self.is_running = True
+        logger.info("=" * 65)
+        logger.info("⚡ PRIMESEAT LIVE SCRAPING & REDIS SYNC DAEMON STARTED")
+        logger.info("=" * 65)
+        logger.info("Monitored Showtimes : %s", ", ".join(self.target_showtimes))
+        logger.info("Poll Interval       : %d seconds", self.poll_interval)
+        logger.info("Upstash Redis Bridge: %s", self.redis_url or "Not configured (Local dual-write active)")
+        logger.info("Mobile Push Channel : https://ntfy.sh/%s", self.ntfy_topic)
+        logger.info("=" * 65)
+
+        config = StealthBrowserConfig(headless=True, timeout_ms=35000)
+        self._session = StealthBrowserSession(config=config)
+        await self._session.start()
+
+        try:
+            iteration = 0
+            while self.is_running:
+                iteration += 1
+                logger.info("\n--- [Cycle #%d] Starting live AMC telemetry harvest ---", iteration)
+                
+                for showtime_id in self.target_showtimes:
+                    if not self.is_running:
+                        break
+                    try:
+                        await self.sync_single_showtime(showtime_id)
+                    except Exception as exc:
+                        logger.error("Error harvesting showtime %s: %s", showtime_id, exc)
+
+                    # Polite human pacing between showtime requests
+                    await asyncio.sleep(2.0)
+
+                # Send daemon heartbeat
+                await self.publish_heartbeat()
+
+                logger.info("--- [Cycle #%d complete] Sleeping for %ds ---", iteration, self.poll_interval)
+                for _ in range(self.poll_interval):
+                    if not self.is_running:
+                        break
+                    await asyncio.sleep(1.0)
+
+        finally:
+            await self.shutdown()
+
+    async def sync_single_showtime(self, showtime_id: str) -> None:
+        """Extracts live seat occupancy directly from AMC DOM for a showtime."""
+        url = f"https://www.amctheatres.com/showtimes/{showtime_id}/seats"
+        logger.info("Inspecting live AMC seatmap: %s", url)
+
+        page = await self._session.new_page()
+        try:
+            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+            # Wait for client-side seat map rendering
+            await asyncio.sleep(4.5)
+
+            harvested = await page.evaluate("""() => {
+                const map = document.querySelector("div[aria-label='Seat Selection Map']");
+                const inputs = map ? Array.from(map.querySelectorAll('input')) : Array.from(document.querySelectorAll('input'));
+                
+                const titleEl = document.querySelector('h1, h2, h3');
+                const movieTitle = titleEl ? titleEl.innerText.trim() : 'AMC Feature';
+                
+                const occupiedKeys = [];
+                const availableKeys = [];
+                
+                for (const el of inputs) {
+                    const label = el.closest('label');
+                    const name = el.getAttribute('name') || '';
+                    const aria = (el.getAttribute('aria-label') || (label ? label.getAttribute('aria-label') : '') || '').toLowerCase();
+                    const disabled = el.disabled || el.getAttribute('aria-disabled') === 'true' || (label && label.className.includes('disabled'));
+                    
+                    if (name) {
+                        if (disabled || aria.includes('occupied')) {
+                            occupiedKeys.push(name);
+                        } else {
+                            availableKeys.push(name);
+                        }
+                    }
+                }
+                
+                return {
+                    movieTitle,
+                    totalSeats: occupiedKeys.length + availableKeys.length,
+                    occupiedCount: occupiedKeys.length,
+                    availableCount: availableKeys.length,
+                    occupiedKeys: occupiedKeys,
+                };
+            }""")
+
+            total = harvested.get("totalSeats", 0)
+            occupied_count = harvested.get("occupiedCount", 0)
+            available_count = harvested.get("availableCount", 0)
+            occupied_keys = harvested.get("occupiedKeys", [])
+            movie_title = harvested.get("movieTitle", "AMC Presentation")
+
+            if total == 0:
+                logger.warning("No seat nodes detected for showtime %s (AMC Cloudflare Challenge or Ticketing Closed)", showtime_id)
+                return
+
+            logger.info(
+                "✓ Showtime %s (%s): %d Total | %d Available | %d Occupied",
+                showtime_id,
+                movie_title,
+                total,
+                available_count,
+                occupied_count,
+            )
+
+            current_occupied_set = set(occupied_keys)
+
+            # Check for seat drops (tickets released back into inventory)
+            if showtime_id in self.previous_occupied:
+                prev_set = self.previous_occupied[showtime_id]
+                dropped_seats = prev_set - current_occupied_set
+                if dropped_seats:
+                    logger.info("🚨 SEAT DROP DETECTED! Seats opened: %s", ", ".join(sorted(dropped_seats)))
+                    await self.dispatch_drop_notification(showtime_id, movie_title, sorted(dropped_seats), url)
+
+            self.previous_occupied[showtime_id] = current_occupied_set
+
+            # Build canonical payload
+            payload = {
+                "showtimeId": showtime_id,
+                "isLive": True,
+                "source": "LIVE_REDIS_DAEMON",
+                "movieTitle": movie_title,
+                "totalSeats": total,
+                "occupiedSeats": occupied_count,
+                "availableSeats": available_count,
+                "occupiedSeatKeys": occupied_keys,
+                "capturedAt": datetime.now(timezone.utc).isoformat(),
+            }
+
+            # 1. Publish to Upstash Redis if configured
+            if self.redis_url and self.redis_token:
+                await self.publish_to_redis(showtime_id, payload)
+
+            # 2. Local Dual-Write to live_seat_snapshots.json
+            self.update_local_snapshot(showtime_id, payload)
+
+        finally:
+            try:
+                await page.close()
+            except Exception:
+                pass
+
+    async def publish_to_redis(self, showtime_id: str, payload: Dict[str, Any]) -> None:
+        """Publishes the live seat state to Upstash Redis via REST API."""
+        try:
+            key = f"prime-seat:seats:{showtime_id}"
+            url = f"{self.redis_url}/set/{key}"
+            headers = {"Authorization": f"Bearer {self.redis_token}"}
+            # Set key with 2-hour TTL (7200 seconds)
+            body = json.dumps(payload)
+            res = await self._http_client.post(
+                f"{url}?ex=7200",
+                headers=headers,
+                content=body,
+            )
+            if res.status_code == 200:
+                logger.info("⚡ Synced to Upstash Redis: key='%s'", key)
+            else:
+                logger.warning("Upstash Redis response status %d: %s", res.status_code, res.text)
+        except Exception as exc:
+            logger.error("Failed to publish to Upstash Redis: %s", exc)
+
+    async def publish_heartbeat(self) -> None:
+        """Publishes daemon heartbeat to Upstash Redis so frontend shows active status."""
+        if not (self.redis_url and self.redis_token):
+            return
+        try:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            url = f"{self.redis_url}/set/prime-seat:meta:daemon_heartbeat"
+            headers = {"Authorization": f"Bearer {self.redis_token}"}
+            await self._http_client.post(
+                f"{url}?ex=180",
+                headers=headers,
+                content=json.dumps({"status": "ONLINE", "timestamp": now_iso, "interval": self.poll_interval}),
+            )
+        except Exception:
+            pass
+
+    def update_local_snapshot(self, showtime_id: str, payload: Dict[str, Any]) -> None:
+        """Dual-writes to local live_seat_snapshots.json for instant offline zero-latency read."""
+        try:
+            snaps = {}
+            if SNAPSHOTS_PATH.exists():
+                with open(SNAPSHOTS_PATH, "r", encoding="utf-8") as f:
+                    snaps = json.load(f)
+            
+            existing = snaps.get(showtime_id, {})
+            # Merge with existing layout metadata (screenFormat, auditoriumName, etc.)
+            merged = {
+                **existing,
+                **payload,
+                "screenFormat": existing.get("screenFormat", "DOLBY_CINEMA" if "11" in showtime_id else "IMAX_LASER"),
+                "auditoriumName": existing.get("auditoriumName", "AMC Tysons Corner 16"),
+            }
+            snaps[showtime_id] = merged
+            
+            with open(SNAPSHOTS_PATH, "w", encoding="utf-8") as f:
+                json.dump(snaps, f, indent=2)
+        except Exception as exc:
+            logger.warning("Local dual-write error: %s", exc)
+
+    async def dispatch_drop_notification(
+        self, showtime_id: str, movie_title: str, dropped_seats: List[str], checkout_url: str
+    ) -> None:
+        """Sends instant push notification to iPhone & Apple Watch via ntfy.sh."""
+        seats_str = ", ".join(dropped_seats)
+        logger.info("📢 Dispatching push alert to ntfy.sh/%s for seats: %s", self.ntfy_topic, seats_str)
+        try:
+            body = (
+                f"🚨 PRIME SEAT DROP ALERT!\n\n"
+                f"Movie: {movie_title}\n"
+                f"Seats Opened: {seats_str}\n"
+                f"Location: AMC Tysons Corner 16\n"
+                f"Time: {datetime.now(timezone.utc).strftime('%I:%M %p UTC')}"
+            )
+            headers = {
+                "Title": f"⚡ AMC Seat Drop: {seats_str} Just Opened!",
+                "Priority": "urgent",
+                "Tags": "movie_camera,tada,bell",
+                "Click": checkout_url,
+                "Actions": f"view, Book Now on AMC, {checkout_url}",
+            }
+            await self._http_client.post(
+                f"https://ntfy.sh/{self.ntfy_topic}",
+                headers=headers,
+                content=body.encode("utf-8"),
+            )
+            logger.info("✓ Push alert successfully delivered to https://ntfy.sh/%s", self.ntfy_topic)
+        except Exception as exc:
+            logger.error("Failed to deliver push notification: %s", exc)
+
+    async def shutdown(self) -> None:
+        """Cleanly closes browser session and HTTP clients."""
+        logger.info("Shutting down live scraping daemon...")
+        self.is_running = False
+        if self._session:
+            await self._session.close()
+            self._session = None
+        await self._http_client.aclose()
+        logger.info("Live daemon stopped cleanly.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="PrimeSeat Autonomous Live Scraping Daemon")
+    parser.add_argument("--interval", type=int, default=45, help="Poll interval in seconds (default: 45)")
+    parser.add_argument("--redis-url", type=str, default="", help="Upstash Redis REST URL")
+    parser.add_argument("--redis-token", type=str, default="", help="Upstash Redis REST Token")
+    parser.add_argument("--topic", type=str, default="prime-seat-tysons-vishnu", help="ntfy.sh push alert topic")
+    parser.add_argument("--showtimes", nargs="+", help="Specific showtime IDs to monitor")
+    args = parser.parse_args()
+
+    daemon = LiveRedisDaemon(
+        redis_url=args.redis_url,
+        redis_token=args.redis_token,
+        poll_interval=args.interval,
+        ntfy_topic=args.topic,
+        target_showtimes=args.showtimes,
+    )
+
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+
+    def sig_handler():
+        logger.info("Interrupt received, stopping...")
+        daemon.is_running = False
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, sig_handler)
+        except NotImplementedError:
+            # Signal handlers not implemented on Windows event loop
+            pass
+
+    try:
+        loop.run_until_complete(daemon.start())
+    except KeyboardInterrupt:
+        logger.info("Keyboard interrupt received.")
+        loop.run_until_complete(daemon.shutdown())
+
+
+if __name__ == "__main__":
+    main()

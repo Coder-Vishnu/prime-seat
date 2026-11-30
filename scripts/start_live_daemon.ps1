@@ -1,0 +1,30 @@
+﻿# scripts/start_live_daemon.ps1
+# Starts the PrimeSeat Autonomous Real-Time AMC Seat Scraping Daemon
+param (
+    [int]$Interval = 45,
+    [string]$RedisUrl = "",
+    [string]$RedisToken = "",
+    [string]$Topic = "prime-seat-tysons-vishnu"
+)
+
+$ErrorActionPreference = "Stop"
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$RepoRoot = Split-Path -Parent $ScriptDir
+$PythonExe = Join-Path $RepoRoot "apps\api\.venv\Scripts\python.exe"
+
+if (-not (Test-Path $PythonExe)) {
+    Write-Error "Python venv not found at $PythonExe. Please initialize the apps/api venv."
+    exit 1
+}
+
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "⚡ STARTING PRIMESEAT LIVE AMC SEAT SCRAPER DAEMON" -ForegroundColor Green
+Write-Host "==========================================================" -ForegroundColor Cyan
+Write-Host "Target: AMC Tysons Corner 16 Priority Showtimes" -ForegroundColor Gray
+Write-Host "Poll Interval: $Interval seconds" -ForegroundColor Gray
+Write-Host "Mobile Alert Channel: https://ntfy.sh/$Topic" -ForegroundColor Yellow
+Write-Host "Press Ctrl+C at any time to stop the daemon.`n" -ForegroundColor DarkGray
+
+$DaemonScript = Join-Path $RepoRoot "apps\api\src\scraper\live_redis_daemon.py"
+
+& $PythonExe $DaemonScript --interval $Interval --redis-url $RedisUrl --redis-token $RedisToken --topic $Topic

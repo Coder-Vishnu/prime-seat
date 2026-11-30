@@ -145,4 +145,47 @@ describe('Milestone 10.0 Task 3: Live AMC Seat Hydration API', () => {
     expect(primeSeats.every((s: any) => s.status === 'OCCUPIED')).toBe(true);
     expect(primeSeats.every((s: any) => typeof s.drop_probability === 'number' && s.drop_probability > 0)).toBe(true);
   });
+
+  it('hydrates live seatmap directly from Upstash Redis when background daemon has published', async () => {
+    process.env.UPSTASH_REDIS_REST_URL = 'https://mock-redis.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-token';
+
+    const originalFetch = global.fetch;
+    global.fetch = async (url: any, init?: any) => {
+      if (String(url).includes('mock-redis.upstash.io')) {
+        return new Response(
+          JSON.stringify({
+            result: JSON.stringify({
+              showtimeId: 'redis-live-test',
+              movieTitle: 'Test Live Movie',
+              occupiedSeatKeys: ['E12', 'F11', 'F12'],
+              capturedAt: new Date().toISOString(),
+            }),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return originalFetch(url, init);
+    };
+
+    try {
+      const req = new NextRequest(
+        'http://localhost:3000/api/seats/live?showtimeId=redis-live-test&auditoriumId=tysons-aud-11-dolby'
+      );
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+
+      expect(json.source).toBe('LIVE_REDIS_DAEMON');
+      expect(json.isLive).toBe(true);
+      expect(json.occupiedSeats).toBe(3);
+      expect(json.availableSeats).toBe(259); // 262 - 3
+      const occ = json.seats.filter((s: any) => s.status === 'OCCUPIED').map((s: any) => `${s.row}${s.number}`);
+      expect(occ.sort()).toEqual(['E12', 'F11', 'F12']);
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    }
+  });
 });
