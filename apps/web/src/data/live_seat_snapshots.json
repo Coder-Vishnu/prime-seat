@@ -3173,7 +3173,7 @@
     "totalSeats": 350,
     "occupiedSeats": 109,
     "availableSeats": 241,
-    "capturedAt": "2026-11-30T23:27:14.203200+00:00",
+    "capturedAt": "2026-11-30T23:30:54.084498+00:00",
     "occupiedSeatKeys": [
       "E19",
       "E16",
@@ -7392,7 +7392,7 @@
     "totalSeats": 262,
     "occupiedSeats": 225,
     "availableSeats": 37,
-    "capturedAt": "2026-11-30T23:27:22.084463+00:00",
+    "capturedAt": "2026-11-30T23:31:01.890091+00:00",
     "availableSeatKeys": [
       "A26",
       "A25",
@@ -17682,7 +17682,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T23:27:29.927677+00:00"
+    "capturedAt": "2026-11-30T23:31:10.136014+00:00"
   },
   "145280218": {
     "showtimeId": "145280218",
@@ -20844,7 +20844,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T23:27:37.822348+00:00"
+    "capturedAt": "2026-11-30T23:31:18.338740+00:00"
   },
   "145280220": {
     "showtimeId": "145280220",
@@ -24006,7 +24006,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T23:27:45.687089+00:00"
+    "capturedAt": "2026-11-30T23:31:26.500788+00:00"
   },
   "145502507": {
     "showtimeId": "145502507",
