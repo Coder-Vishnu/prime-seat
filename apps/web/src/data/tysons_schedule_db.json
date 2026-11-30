@@ -4426,9 +4426,9 @@
         "date": "2026-12-04",
         "time": "3:15 PM",
         "format": "DOLBY_CINEMA",
-        "auditoriumId": "tysons-aud-11-dolby",
-        "auditoriumName": "Auditorium 11 (Dolby Cinema)",
-        "totalSeats": 262,
+        "auditoriumId": "tysons-aud-9-dolby",
+        "auditoriumName": "Auditorium 9 (Dolby Cinema)",
+        "totalSeats": 161,
         "availableSeats": 117,
         "primeAvailableSeats": 5,
         "checkoutUrl": "https://www.amctheatres.com/showtimes/148588844"

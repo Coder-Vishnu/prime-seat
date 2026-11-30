@@ -212,11 +212,22 @@ async function enqueueOnDemandScrape(showtimeId: string) {
   try {
     const client = await getRedisClient();
     if (client && client.isOpen) {
-      // Add to queue with 5-minute deduplication
       await client.lPush('prime-seat:scrape-queue', showtimeId);
     }
   } catch {
     // Non-blocking fallback
+  }
+
+  // Upstash REST API fallback for serverless environments
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
+  if (url && token && !url.includes('[SENSITIVE]')) {
+    try {
+      await fetch(`${url.replace(/\/$/, '')}/lpush/prime-seat:scrape-queue/${showtimeId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+    } catch {}
   }
 }
 
@@ -429,10 +440,6 @@ export async function GET(request: NextRequest) {
     capturedAt: new Date().toISOString(),
   };
 
-  snapshotCache.set(showtimeId, {
-    timestamp: now,
-    data: payload,
-  });
-
+  // Do NOT cache baseline fallbacks: allow on-demand background scrapes to surface immediately
   return NextResponse.json(payload, { headers: NO_CACHE_HEADERS });
 }

@@ -51,13 +51,17 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
   } | null>(null);
   const retryCount = useRef<number>(0);
 
-  // 1. Hydrate live AMC seatmap on selection
+  // 1. Hydrate live AMC seatmap on selection with automatic polling until live
   useEffect(() => {
     if (!showtimeId || process.env.NODE_ENV === 'test' || typeof window === 'undefined') {
       return;
     }
 
     let active = true;
+    let pollTimer: ReturnType<typeof setTimeout> | undefined;
+    let pollCount = 0;
+    const MAX_POLLS = 6; // Poll up to 6 times (~9 seconds total)
+
     setIsHydrating(true);
 
     const params = new URLSearchParams({
@@ -65,31 +69,42 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
       auditoriumId: auditoriumId || 'tysons-aud-11-dolby',
     });
 
-    fetch(`/api/seats/live?${params.toString()}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        if (Array.isArray(data.seats) && data.seats.length > 0) {
-          setSeats(data.seats);
-          setLiveMetadata({
-            isLive: Boolean(data.isLive),
-            source: data.source,
-            totalSeats: data.totalSeats,
-            occupiedSeats: data.occupiedSeats,
-            availableSeats: data.availableSeats,
-            auditoriumName: data.auditoriumName,
-          });
-        }
-      })
-      .catch((err) => {
-        console.warn('[useAuditoriumStream] Hydration error:', err);
-      })
-      .finally(() => {
-        if (active) setIsHydrating(false);
-      });
+    const fetchLiveSeats = () => {
+      fetch(`/api/seats/live?${params.toString()}`)
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active || !data) return;
+          if (Array.isArray(data.seats) && data.seats.length > 0) {
+            setSeats(data.seats);
+            setLiveMetadata({
+              isLive: Boolean(data.isLive),
+              source: data.source,
+              totalSeats: data.totalSeats,
+              occupiedSeats: data.occupiedSeats,
+              availableSeats: data.availableSeats,
+              auditoriumName: data.auditoriumName,
+            });
+          }
+
+          // If not yet live from the daemon, continue polling every 1.5s until live or timeout
+          if (!data.isLive && pollCount < MAX_POLLS) {
+            pollCount++;
+            pollTimer = setTimeout(fetchLiveSeats, 1500);
+          } else {
+            setIsHydrating(false);
+          }
+        })
+        .catch((err) => {
+          console.warn('[useAuditoriumStream] Hydration error:', err);
+          if (active) setIsHydrating(false);
+        });
+    };
+
+    fetchLiveSeats();
 
     return () => {
       active = false;
+      if (pollTimer) clearTimeout(pollTimer);
     };
   }, [showtimeId, auditoriumId]);
 

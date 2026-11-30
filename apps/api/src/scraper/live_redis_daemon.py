@@ -129,6 +129,7 @@ class LiveRedisDaemon:
         
         # Base tentpole anchors (always tracked)
         anchors = [
+            "148588844",  # Behemoth Dec 4 3:15 PM Auditorium 9 Dolby Cinema
             "148737909",  # Elsinore Dec 2 4:20 PM Auditorium 4
             "148208230",  # Hunger Games Nov 30 6:40 PM Dolby Cinema
             "148604265",  # Focker In-Law Standard Digital
@@ -150,6 +151,7 @@ class LiveRedisDaemon:
                     "2026-12-01",
                     "2026-12-02",
                     "2026-12-03",
+                    "2026-12-04",
                     "2026-12-18",
                 ]
 
@@ -441,17 +443,17 @@ class LiveRedisDaemon:
 
             self.previous_occupied[showtime_id] = current_occupied_set
 
-            # Auditorium naming
+            # Auditorium naming:
+            # 1. Real DOM detected number takes top priority
             if detected_aud:
                 auditorium_name = f"Auditorium {detected_aud} ({screen_format})"
-            elif st_meta and st_meta.get("auditoriumName") and "auditorium" in st_meta["auditoriumName"].lower():
-                auditorium_name = st_meta["auditoriumName"]
+            # 2. Exact physical capacity fingerprint (AMC Tysons architectural layout)
+            elif total == 161:
+                auditorium_name = "Auditorium 9 (Dolby Cinema)"
             elif total == 262:
                 auditorium_name = "Auditorium 11 (Dolby Cinema)"
             elif total == 350:
                 auditorium_name = "Auditorium 3 (IMAX with Laser)"
-            elif total == 161:
-                auditorium_name = "Auditorium 9 (Dolby Cinema)"
             elif total == 125:
                 auditorium_name = "Auditorium 2 (4DX)"
             elif total == 180:
@@ -462,6 +464,8 @@ class LiveRedisDaemon:
                 auditorium_name = "Auditorium 6 (Laser)"
             elif total == 114:
                 auditorium_name = "Auditorium 15 (Laser)"
+            elif st_meta and st_meta.get("auditoriumName") and "auditorium" in st_meta["auditoriumName"].lower():
+                auditorium_name = st_meta["auditoriumName"]
             else:
                 auditorium_name = f"Auditorium ({screen_format} - {total} seats)"
 
