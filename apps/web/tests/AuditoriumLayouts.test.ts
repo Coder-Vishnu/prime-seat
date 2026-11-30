@@ -17,9 +17,9 @@ describe('Milestone 9.0 Task 3 Verification: Exact PLF Auditorium Layouts', () =
     expect(layout.seats.length).toBe(262);
     expect(layout.screenFormat).toBe('DOLBY_CINEMA');
 
-    // Verify Row L aisle gap
+    // Verify Row L exact AMC seat numbers (16 seats across 2 wings)
     const rowLSeats = layout.seats.filter((s) => s.row === 'L').map((s) => s.number);
-    expect(rowLSeats).toEqual([3, 4, 5, 6, 7, 8, 9, 10, 17, 18, 19, 20, 21, 22, 23, 24]);
+    expect(rowLSeats).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
   });
 
   it('verifies Auditorium 9 (Dolby Cinema) exact 161-seat layout', () => {

@@ -8475,7 +8475,7 @@
         "auditoriumId": "tysons-aud-3-imax",
         "auditoriumName": "Auditorium 3 (IMAX with Laser)",
         "totalSeats": 350,
-        "availableSeats": 256,
+        "availableSeats": 243,
         "primeAvailableSeats": 5,
         "checkoutUrl": "https://www.amctheatres.com/showtimes/146117952"
       },

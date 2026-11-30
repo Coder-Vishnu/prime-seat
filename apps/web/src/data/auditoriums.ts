@@ -20,46 +20,163 @@ export interface AuditoriumLayout {
  * Based on architectural ticketing telemetry from tysons_auditorium_11_dolby.json.
  */
 function buildTysonsAuditorium11(): AuditoriumLayout {
-  // Row configs matching exact AMC ticketing coordinates
-  // Note: Row L has a center aisle gap between seat 10 and 17 (seats 3-10, 17-24)
-  const rowsData: { row: string; seatNumbers: number[] }[] = [
-    { row: 'A', seatNumbers: Array.from({ length: 26 }, (_, i) => i + 1) },
-    { row: 'B', seatNumbers: Array.from({ length: 26 }, (_, i) => i + 1) },
-    { row: 'C', seatNumbers: Array.from({ length: 26 }, (_, i) => i + 1) },
-    { row: 'D', seatNumbers: Array.from({ length: 17 }, (_, i) => i + 5) },
-    { row: 'E', seatNumbers: Array.from({ length: 24 }, (_, i) => i + 2) },
-    { row: 'F', seatNumbers: Array.from({ length: 24 }, (_, i) => i + 2) },
-    { row: 'G', seatNumbers: Array.from({ length: 26 }, (_, i) => i + 1) },
-    { row: 'H', seatNumbers: Array.from({ length: 26 }, (_, i) => i + 1) },
-    { row: 'J', seatNumbers: Array.from({ length: 26 }, (_, i) => i + 1) }, // skips I
-    { row: 'K', seatNumbers: Array.from({ length: 25 }, (_, i) => i + 2) },
-    {
-      row: 'L',
-      seatNumbers: [3, 4, 5, 6, 7, 8, 9, 10, 17, 18, 19, 20, 21, 22, 23, 24],
-    },
-  ];
-
+  // Exact 262 physical seats matching AMC Tysons Corner 16 Auditorium 11 (Dolby Cinema)
   const seats: SeatData[] = [];
-  rowsData.forEach(({ row, seatNumbers }, rowIdx) => {
-    seatNumbers.forEach((num) => {
-      // Prime sightline box: rows E-H, center columns 8-19
-      const isPrime =
-        (row === 'E' || row === 'F' || row === 'G' || row === 'H') &&
-        num >= 8 &&
-        num <= 19;
 
-      seats.push({
-        row,
-        number: num,
-        status: 'AVAILABLE',
-        seat_type: (row === 'D' && (num === 13 || num === 14)) || (row === 'K' && (num === 12 || num === 13 || num === 18 || num === 19)) ? 'Wheelchair' : 'Recliner',
-        is_prime: isPrime,
-        drop_probability: undefined,
-        grid_row: rowIdx,
-        grid_col: 26 - num,
-      });
+  // Row A: 26 seats (A1-A26)
+  for (let num = 1; num <= 26; num++) {
+    seats.push({
+      row: 'A',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: false,
+      grid_row: 0,
+      grid_col: 26 - num,
     });
-  });
+  }
+
+  // Row B: 26 seats (B1-B26)
+  for (let num = 1; num <= 26; num++) {
+    seats.push({
+      row: 'B',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: false,
+      grid_row: 1,
+      grid_col: 26 - num,
+    });
+  }
+
+  // Row C: 26 seats (C1-C26)
+  for (let num = 1; num <= 26; num++) {
+    seats.push({
+      row: 'C',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: false,
+      grid_row: 2,
+      grid_col: 26 - num,
+    });
+  }
+
+  // Row D: 17 seats (D1-D17), centered with aisles on left and right (cols 5-21)
+  // Wheelchair spaces D8, D9; Companion seats D7, D10
+  for (let num = 1; num <= 17; num++) {
+    const isWc = num === 8 || num === 9;
+    const isComp = num === 7 || num === 10;
+    seats.push({
+      row: 'D',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: isWc ? 'Wheelchair' : isComp ? 'Companion' : 'Recliner',
+      is_prime: false,
+      grid_row: 3,
+      grid_col: 5 + (17 - num),
+    });
+  }
+
+  // Row E: 24 seats (E1-E24), cols 1-24 (center prime: 7-18)
+  for (let num = 1; num <= 24; num++) {
+    const isPrime = num >= 7 && num <= 18;
+    seats.push({
+      row: 'E',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: isPrime,
+      grid_row: 4,
+      grid_col: 1 + (24 - num),
+    });
+  }
+
+  // Row F: 24 seats (F1-F24), cols 1-24 (center prime: 7-18)
+  for (let num = 1; num <= 24; num++) {
+    const isPrime = num >= 7 && num <= 18;
+    seats.push({
+      row: 'F',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: isPrime,
+      grid_row: 5,
+      grid_col: 1 + (24 - num),
+    });
+  }
+
+  // Row G: 26 seats (G1-G26), cols 0-25
+  for (let num = 1; num <= 26; num++) {
+    const isPrime = num >= 8 && num <= 19;
+    seats.push({
+      row: 'G',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: isPrime,
+      grid_row: 6,
+      grid_col: 26 - num,
+    });
+  }
+
+  // Row H: 26 seats (H1-H26), cols 0-25
+  for (let num = 1; num <= 26; num++) {
+    const isPrime = num >= 8 && num <= 19;
+    seats.push({
+      row: 'H',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: isPrime,
+      grid_row: 7,
+      grid_col: 26 - num,
+    });
+  }
+
+  // Row J: 26 seats (J1-J26), cols 0-25 (skips I)
+  for (let num = 1; num <= 26; num++) {
+    seats.push({
+      row: 'J',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: false,
+      grid_row: 8,
+      grid_col: 26 - num,
+    });
+  }
+
+  // Row K: 25 seats (K1-K25), cols 1-25
+  // Wheelchair spaces: K7, K12, K13, K18, K19; Companion: K6, K8, K11, K14, K17, K20
+  for (let num = 1; num <= 25; num++) {
+    const isWc = num === 7 || num === 12 || num === 13 || num === 18 || num === 19;
+    const isComp = num === 6 || num === 8 || num === 11 || num === 14 || num === 17 || num === 20;
+    seats.push({
+      row: 'K',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: isWc ? 'Wheelchair' : isComp ? 'Companion' : 'Recliner',
+      is_prime: false,
+      grid_row: 9,
+      grid_col: 1 + (25 - num),
+    });
+  }
+
+  // Row L: 16 seats (L1-L16)
+  // Left wing (L9-L16) at cols 2-9; Right wing (L1-L8) at cols 16-23; Center walkway at cols 10-15
+  for (let num = 1; num <= 16; num++) {
+    const col = num >= 9 ? 2 + (16 - num) : 16 + (8 - num);
+    seats.push({
+      row: 'L',
+      number: num,
+      status: 'AVAILABLE',
+      seat_type: 'Recliner',
+      is_prime: false,
+      grid_row: 10,
+      grid_col: col,
+    });
+  }
 
   return {
     id: 'tysons-aud-11-dolby',
