@@ -8,35 +8,52 @@
     "auditoriumName": "Auditorium 11 (Dolby Cinema at AMC Tysons Corner 16)",
     "screenFormat": "DOLBY_CINEMA",
     "totalSeats": 262,
-    "occupiedSeats": 30,
-    "availableSeats": 232,
-    "capturedAt": "2026-11-30T15:45:56.443141+00:00",
+    "occupiedSeats": 47,
+    "availableSeats": 215,
+    "capturedAt": "2026-11-30T23:30:37.779665+00:00",
     "occupiedSeatKeys": [
+      "D5",
+      "D4",
       "E12",
+      "F20",
+      "F19",
+      "F18",
+      "F17",
+      "F16",
+      "F15",
       "F14",
       "F13",
       "F12",
       "F11",
+      "G26",
       "G18",
       "G17",
-      "G15",
-      "G14",
-      "G13",
       "G12",
       "G11",
+      "G10",
+      "G9",
+      "G8",
+      "H22",
+      "H21",
+      "H18",
+      "H17",
+      "H16",
+      "H15",
       "H14",
       "H13",
       "H11",
       "H8",
       "H7",
-      "H6",
       "J18",
       "J17",
       "J16",
       "J15",
       "J14",
       "J13",
-      "K15",
+      "J10",
+      "J9",
+      "J7",
+      "K1",
       "L16",
       "L15",
       "L9",
@@ -134,8 +151,6 @@
       "D8",
       "D7",
       "D6",
-      "D5",
-      "D4",
       "D3",
       "D2",
       "D1",
@@ -166,12 +181,6 @@
       "F23",
       "F22",
       "F21",
-      "F20",
-      "F19",
-      "F18",
-      "F17",
-      "F16",
-      "F15",
       "F10",
       "F9",
       "F8",
@@ -182,7 +191,6 @@
       "F3",
       "F2",
       "F1",
-      "G26",
       "G25",
       "G24",
       "G23",
@@ -191,9 +199,9 @@
       "G20",
       "G19",
       "G16",
-      "G10",
-      "G9",
-      "G8",
+      "G15",
+      "G14",
+      "G13",
       "G7",
       "G6",
       "G5",
@@ -205,17 +213,12 @@
       "H25",
       "H24",
       "H23",
-      "H22",
-      "H21",
       "H20",
       "H19",
-      "H18",
-      "H17",
-      "H16",
-      "H15",
       "H12",
       "H10",
       "H9",
+      "H6",
       "H5",
       "H4",
       "H3",
@@ -231,10 +234,7 @@
       "J19",
       "J12",
       "J11",
-      "J10",
-      "J9",
       "J8",
-      "J7",
       "J6",
       "J5",
       "J4",
@@ -251,6 +251,7 @@
       "K18",
       "K17",
       "K16",
+      "K15",
       "K14",
       "K13",
       "K12",
@@ -264,7 +265,6 @@
       "K4",
       "K3",
       "K2",
-      "K1",
       "L14",
       "L13",
       "L12",
@@ -1271,7 +1271,7 @@
       {
         "row": "D",
         "number": 5,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 176916,
@@ -1282,7 +1282,7 @@
       {
         "row": "D",
         "number": 4,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 178860,
@@ -1634,7 +1634,7 @@
       {
         "row": "F",
         "number": 20,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 241068,
@@ -1645,7 +1645,7 @@
       {
         "row": "F",
         "number": 19,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 243012,
@@ -1656,7 +1656,7 @@
       {
         "row": "F",
         "number": 18,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 244956,
@@ -1667,7 +1667,7 @@
       {
         "row": "F",
         "number": 17,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 246900,
@@ -1678,7 +1678,7 @@
       {
         "row": "F",
         "number": 16,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 248844,
@@ -1689,7 +1689,7 @@
       {
         "row": "F",
         "number": 15,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 250788,
@@ -1854,7 +1854,7 @@
       {
         "row": "G",
         "number": 26,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 279948,
@@ -1975,7 +1975,7 @@
       {
         "row": "G",
         "number": 15,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 301332,
@@ -1986,7 +1986,7 @@
       {
         "row": "G",
         "number": 14,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 303276,
@@ -1997,7 +1997,7 @@
       {
         "row": "G",
         "number": 13,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 305220,
@@ -2030,7 +2030,7 @@
       {
         "row": "G",
         "number": 10,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 311052,
@@ -2041,7 +2041,7 @@
       {
         "row": "G",
         "number": 9,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 312996,
@@ -2052,7 +2052,7 @@
       {
         "row": "G",
         "number": 8,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 314940,
@@ -2184,7 +2184,7 @@
       {
         "row": "H",
         "number": 22,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 338268,
@@ -2195,7 +2195,7 @@
       {
         "row": "H",
         "number": 21,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 340212,
@@ -2228,7 +2228,7 @@
       {
         "row": "H",
         "number": 18,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 346044,
@@ -2239,7 +2239,7 @@
       {
         "row": "H",
         "number": 17,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 347988,
@@ -2250,7 +2250,7 @@
       {
         "row": "H",
         "number": 16,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 349932,
@@ -2261,7 +2261,7 @@
       {
         "row": "H",
         "number": 15,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 351876,
@@ -2360,7 +2360,7 @@
       {
         "row": "H",
         "number": 6,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 369372,
@@ -2602,7 +2602,7 @@
       {
         "row": "J",
         "number": 10,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 412140,
@@ -2613,7 +2613,7 @@
       {
         "row": "J",
         "number": 9,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 414084,
@@ -2635,7 +2635,7 @@
       {
         "row": "J",
         "number": 7,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 417972,
@@ -2822,7 +2822,7 @@
       {
         "row": "K",
         "number": 15,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 451020,
@@ -2976,7 +2976,7 @@
       {
         "row": "K",
         "number": 1,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 478236,
@@ -3171,9 +3171,9 @@
     "auditoriumName": "Auditorium 3 (IMAX with Laser at AMC Tysons Corner 16)",
     "screenFormat": "IMAX_LASER",
     "totalSeats": 350,
-    "occupiedSeats": 108,
-    "availableSeats": 242,
-    "capturedAt": "2026-11-30T15:46:12.149680+00:00",
+    "occupiedSeats": 109,
+    "availableSeats": 241,
+    "capturedAt": "2026-11-30T23:27:14.203200+00:00",
     "occupiedSeatKeys": [
       "E19",
       "E16",
@@ -3193,6 +3193,7 @@
       "F10",
       "F9",
       "F8",
+      "G19",
       "G18",
       "G17",
       "G16",
@@ -3408,7 +3409,6 @@
       "G22",
       "G21",
       "G20",
-      "G19",
       "G7",
       "G6",
       "G5",
@@ -5083,7 +5083,7 @@
       {
         "row": "G",
         "number": 19,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 276078,
@@ -7392,7 +7392,7 @@
     "totalSeats": 262,
     "occupiedSeats": 225,
     "availableSeats": 37,
-    "capturedAt": "2026-11-30T15:46:20.706565+00:00",
+    "capturedAt": "2026-11-30T23:27:22.084463+00:00",
     "availableSeatKeys": [
       "A26",
       "A25",
@@ -12580,24 +12580,35 @@
     "screenFormat": "IMAX_LASER",
     "auditoriumName": "AMC Tysons Corner 16",
     "totalSeats": 161,
-    "occupiedSeats": 15,
-    "availableSeats": 146,
+    "occupiedSeats": 26,
+    "availableSeats": 135,
     "occupiedSeatKeys": [
       "A8",
       "E8",
+      "F14",
       "F11",
+      "F10",
+      "F9",
+      "F8",
       "G13",
       "G12",
+      "G11",
+      "G10",
       "G9",
       "G7",
       "G6",
       "G5",
+      "H20",
+      "H19",
       "H11",
       "H10",
       "H6",
-      "J13",
+      "J14",
       "J12",
-      "J10"
+      "J11",
+      "J10",
+      "J2",
+      "J1"
     ],
     "availableSeatKeys": [
       "A14",
@@ -12685,12 +12696,8 @@
       "F17",
       "F16",
       "F15",
-      "F14",
       "F13",
       "F12",
-      "F10",
-      "F9",
-      "F8",
       "F7",
       "F6",
       "F5",
@@ -12705,15 +12712,11 @@
       "G16",
       "G15",
       "G14",
-      "G11",
-      "G10",
       "G8",
       "G4",
       "G3",
       "G2",
       "G1",
-      "H20",
-      "H19",
       "H18",
       "H17",
       "H16",
@@ -12735,17 +12738,14 @@
       "J17",
       "J16",
       "J15",
-      "J14",
-      "J11",
+      "J13",
       "J9",
       "J8",
       "J7",
       "J6",
       "J5",
       "J4",
-      "J3",
-      "J2",
-      "J1"
+      "J3"
     ],
     "seats": [
       {
@@ -13708,7 +13708,7 @@
       {
         "row": "F",
         "number": 14,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 171084,
@@ -13752,7 +13752,7 @@
       {
         "row": "F",
         "number": 10,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 178860,
@@ -13763,7 +13763,7 @@
       {
         "row": "F",
         "number": 9,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 180804,
@@ -13774,7 +13774,7 @@
       {
         "row": "F",
         "number": 8,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 182748,
@@ -13961,7 +13961,7 @@
       {
         "row": "G",
         "number": 11,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 215796,
@@ -13972,7 +13972,7 @@
       {
         "row": "G",
         "number": 10,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 217740,
@@ -14082,7 +14082,7 @@
       {
         "row": "H",
         "number": 20,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 237180,
@@ -14093,7 +14093,7 @@
       {
         "row": "H",
         "number": 19,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 239124,
@@ -14368,7 +14368,7 @@
       {
         "row": "J",
         "number": 14,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 287724,
@@ -14379,7 +14379,7 @@
       {
         "row": "J",
         "number": 13,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 289668,
@@ -14401,7 +14401,7 @@
       {
         "row": "J",
         "number": 11,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 293556,
@@ -14500,7 +14500,7 @@
       {
         "row": "J",
         "number": 2,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 311052,
@@ -14511,7 +14511,7 @@
       {
         "row": "J",
         "number": 1,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 312996,
@@ -14520,7 +14520,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:46:04.226471+00:00"
+    "capturedAt": "2026-11-30T23:30:45.953951+00:00"
   },
   "145280217": {
     "showtimeId": "145280217",
@@ -14530,8 +14530,8 @@
     "screenFormat": "IMAX_LASER",
     "auditoriumName": "AMC Tysons Corner 16",
     "totalSeats": 262,
-    "occupiedSeats": 205,
-    "availableSeats": 57,
+    "occupiedSeats": 204,
+    "availableSeats": 58,
     "occupiedSeatKeys": [
       "B14",
       "B13",
@@ -14712,7 +14712,6 @@
       "K17",
       "K16",
       "K15",
-      "K14",
       "K11",
       "K10",
       "K9",
@@ -14793,6 +14792,7 @@
       "D8",
       "K19",
       "K18",
+      "K14",
       "K13",
       "K12",
       "K8",
@@ -17354,7 +17354,7 @@
       {
         "row": "K",
         "number": 14,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Wheelchair",
         "x": 12,
         "y": 452982,
@@ -17682,7 +17682,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:46:28.556549+00:00"
+    "capturedAt": "2026-11-30T23:27:29.927677+00:00"
   },
   "145280218": {
     "showtimeId": "145280218",
@@ -20844,7 +20844,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:46:36.342892+00:00"
+    "capturedAt": "2026-11-30T23:27:37.822348+00:00"
   },
   "145280220": {
     "showtimeId": "145280220",
@@ -24006,7 +24006,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:46:45.158979+00:00"
+    "capturedAt": "2026-11-30T23:27:45.687089+00:00"
   },
   "145502507": {
     "showtimeId": "145502507",
@@ -27168,7 +27168,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:46:52.906391+00:00"
+    "capturedAt": "2026-11-30T23:27:53.889767+00:00"
   },
   "145502508": {
     "showtimeId": "145502508",
@@ -30330,7 +30330,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:00.943158+00:00"
+    "capturedAt": "2026-11-30T23:28:02.440896+00:00"
   },
   "146117948": {
     "showtimeId": "146117948",
@@ -34548,7 +34548,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:09.011047+00:00"
+    "capturedAt": "2026-11-30T23:28:11.088353+00:00"
   },
   "146117950": {
     "showtimeId": "146117950",
@@ -34696,7 +34696,6 @@
       "K22",
       "K21",
       "K20",
-      "K19",
       "K18",
       "K17",
       "K16",
@@ -34812,6 +34811,7 @@
       "Q7",
       "Q6",
       "Q5",
+      "Q4",
       "Q3",
       "Q2",
       "Q1"
@@ -34904,6 +34904,7 @@
       "G1",
       "H27",
       "J27",
+      "K19",
       "N16",
       "N15",
       "N14",
@@ -34911,8 +34912,7 @@
       "N10",
       "N7",
       "N6",
-      "N5",
-      "Q4"
+      "N5"
     ],
     "seats": [
       {
@@ -37360,7 +37360,7 @@
       {
         "row": "K",
         "number": 19,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 433542,
@@ -38724,7 +38724,7 @@
       {
         "row": "Q",
         "number": 4,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 674598,
@@ -38766,7 +38766,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:17.296855+00:00"
+    "capturedAt": "2026-11-30T23:28:19.328873+00:00"
   },
   "146117951": {
     "showtimeId": "146117951",
@@ -42984,7 +42984,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:25.127368+00:00"
+    "capturedAt": "2026-11-30T23:28:28.757864+00:00"
   },
   "146117953": {
     "showtimeId": "146117953",
@@ -42994,8 +42994,8 @@
     "screenFormat": "DOLBY_CINEMA",
     "auditoriumName": "AMC Tysons Corner 16",
     "totalSeats": 350,
-    "occupiedSeats": 243,
-    "availableSeats": 107,
+    "occupiedSeats": 244,
+    "availableSeats": 106,
     "occupiedSeatKeys": [
       "D13",
       "D8",
@@ -43227,6 +43227,7 @@
       "Q19",
       "Q18",
       "Q17",
+      "Q15",
       "Q14",
       "Q13",
       "Q12",
@@ -43347,7 +43348,6 @@
       "P25",
       "Q25",
       "Q16",
-      "Q15",
       "Q1"
     ],
     "seats": [
@@ -47039,7 +47039,7 @@
       {
         "row": "Q",
         "number": 15,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 653214,
@@ -47202,7 +47202,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:32.804535+00:00"
+    "capturedAt": "2026-11-30T23:28:36.956729+00:00"
   },
   "146118073": {
     "showtimeId": "146118073",
@@ -47212,8 +47212,8 @@
     "screenFormat": "DOLBY_CINEMA",
     "auditoriumName": "AMC Tysons Corner 16",
     "totalSeats": 161,
-    "occupiedSeats": 97,
-    "availableSeats": 64,
+    "occupiedSeats": 99,
+    "availableSeats": 62,
     "occupiedSeatKeys": [
       "A8",
       "C13",
@@ -47240,6 +47240,8 @@
       "E1",
       "F20",
       "F19",
+      "F18",
+      "F17",
       "F16",
       "F15",
       "F14",
@@ -47372,8 +47374,6 @@
       "E16",
       "E12",
       "E3",
-      "F18",
-      "F17",
       "G1",
       "J3",
       "J2",
@@ -48296,7 +48296,7 @@
       {
         "row": "F",
         "number": 18,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 163308,
@@ -48307,7 +48307,7 @@
       {
         "row": "F",
         "number": 17,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 165252,
@@ -49152,7 +49152,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:40.733725+00:00"
+    "capturedAt": "2026-11-30T23:28:45.286960+00:00"
   },
   "146118074": {
     "showtimeId": "146118074",
@@ -49162,8 +49162,8 @@
     "screenFormat": "DOLBY_CINEMA",
     "auditoriumName": "AMC Tysons Corner 16",
     "totalSeats": 161,
-    "occupiedSeats": 59,
-    "availableSeats": 102,
+    "occupiedSeats": 58,
+    "availableSeats": 103,
     "occupiedSeatKeys": [
       "A8",
       "E12",
@@ -49196,7 +49196,6 @@
       "G14",
       "G13",
       "G12",
-      "G11",
       "G10",
       "G9",
       "G8",
@@ -49305,6 +49304,7 @@
       "G20",
       "G19",
       "G18",
+      "G11",
       "G4",
       "G3",
       "H20",
@@ -50543,7 +50543,7 @@
       {
         "row": "G",
         "number": 11,
-        "status": "OCCUPIED",
+        "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
         "y": 215796,
@@ -51102,7 +51102,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:48.298458+00:00"
+    "capturedAt": "2026-11-30T23:28:53.410128+00:00"
   },
   "146118075": {
     "showtimeId": "146118075",
@@ -53052,7 +53052,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:47:55.955883+00:00"
+    "capturedAt": "2026-11-30T23:29:01.586443+00:00"
   },
   "146118076": {
     "showtimeId": "146118076",
@@ -55002,7 +55002,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:48:04.106450+00:00"
+    "capturedAt": "2026-11-30T23:29:09.472997+00:00"
   },
   "148737909": {
     "showtimeId": "148737909",
@@ -55012,8 +55012,8 @@
     "screenFormat": "IMAX_LASER",
     "auditoriumName": "AMC Tysons Corner 16",
     "totalSeats": 126,
-    "occupiedSeats": 7,
-    "availableSeats": 119,
+    "occupiedSeats": 8,
+    "availableSeats": 118,
     "occupiedSeatKeys": [
       "E8",
       "F12",
@@ -55021,6 +55021,7 @@
       "G9",
       "G8",
       "G7",
+      "H9",
       "H8"
     ],
     "availableSeatKeys": [
@@ -55135,7 +55136,6 @@
       "H12",
       "H11",
       "H10",
-      "H9",
       "H7",
       "H6",
       "H5",
@@ -56435,7 +56435,7 @@
       {
         "row": "H",
         "number": 9,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 229427,
@@ -56532,7 +56532,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:45:48.609177+00:00"
+    "capturedAt": "2026-11-30T23:30:29.861531+00:00"
   },
   "140482913": {
     "showtimeId": "140482913",
@@ -59760,7 +59760,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:48:12.014171+00:00"
+    "capturedAt": "2026-11-30T23:29:17.442102+00:00"
   },
   "146118078": {
     "showtimeId": "146118078",
@@ -61710,7 +61710,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:48:19.972885+00:00"
+    "capturedAt": "2026-11-30T23:29:25.636612+00:00"
   },
   "148588844": {
     "showtimeId": "148588844",
@@ -63660,7 +63660,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-11-30T15:45:40.784490+00:00"
+    "capturedAt": "2026-11-30T23:30:21.489838+00:00"
   },
   "148762336": {
     "showtimeId": "148762336",

@@ -95,11 +95,12 @@ export async function POST(req: NextRequest) {
       const alertId = item.id || `alert_${item.userId}_${item.showtimeId}_${seatKey}`;
 
       // Check if seat is already available in Redis snapshot
-      let status: 'ARMED' | 'DROPPED' = item.status || 'ARMED';
+      let status: 'ARMED' | 'DROPPED' | 'EXPIRED' = item.status || 'ARMED';
       let triggeredAt: string | undefined = item.triggeredAt;
+      const wasAlreadyDropped = item.status === 'DROPPED';
 
       const liveRaw = await redisGet(`prime-seat:seats:${item.showtimeId}`);
-      if (liveRaw) {
+      if (liveRaw && !wasAlreadyDropped) {
         try {
           const liveData = typeof liveRaw === 'string' ? JSON.parse(liveRaw) : liveRaw;
           const occKeys: string[] =
@@ -138,31 +139,33 @@ export async function POST(req: NextRequest) {
       // 2. Add to user's set of alerts
       await redisSAdd(`prime-seat:user:${item.userId}:alerts`, alertId);
 
-      // 3. Register seat watcher in showtime index
-      const watchersRaw = await redisGet(`prime-seat:watchers:${item.showtimeId}:${seatKey}`);
-      let watchers: string[] = [];
-      if (watchersRaw) {
-        try {
-          watchers = JSON.parse(watchersRaw);
-        } catch {}
-      }
-      if (!watchers.includes(alertId)) {
-        watchers.push(alertId);
-        await redisSet(
-          `prime-seat:watchers:${item.showtimeId}:${seatKey}`,
-          JSON.stringify(watchers)
+      // 3. Register seat watcher in showtime index only if still ARMED
+      if (status === 'ARMED') {
+        const watchersRaw = await redisGet(`prime-seat:watchers:${item.showtimeId}:${seatKey}`);
+        let watchers: string[] = [];
+        if (watchersRaw) {
+          try {
+            watchers = JSON.parse(watchersRaw);
+          } catch {}
+        }
+        if (!watchers.includes(alertId)) {
+          watchers.push(alertId);
+          await redisSet(
+            `prime-seat:watchers:${item.showtimeId}:${seatKey}`,
+            JSON.stringify(watchers)
+          );
+        }
+
+        // Also set in hash map for quick iteration
+        await redisHSet(
+          `prime-seat:watchers:${item.showtimeId}`,
+          seatKey,
+          JSON.stringify({ alertId, topic: record.topic, userId: record.userId })
         );
       }
 
-      // Also set in hash map for quick iteration
-      await redisHSet(
-        `prime-seat:watchers:${item.showtimeId}`,
-        seatKey,
-        JSON.stringify({ alertId, topic: record.topic, userId: record.userId })
-      );
-
-      // If already dropped, dispatch instant push notification
-      if (status === 'DROPPED') {
+      // If freshly detected as dropped (and wasn't already notified), dispatch instant push notification
+      if (status === 'DROPPED' && !wasAlreadyDropped) {
         const checkoutUrl = `https://www.amctheatres.com/showtimes/${record.showtimeId}/seats`;
         try {
           fetch('https://ntfy.sh', {

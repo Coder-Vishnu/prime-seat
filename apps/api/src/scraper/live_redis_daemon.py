@@ -168,6 +168,22 @@ class LiveRedisDaemon:
         additional = [s for s in sorted(list(discovered)) if s not in anchors][:15]
         return anchors + additional
 
+    def get_watched_showtimes(self) -> List[str]:
+        """Discovers showtimes that currently have active user watchers in Redis."""
+        watched: List[str] = []
+        if self._redis_client:
+            try:
+                keys = self._redis_client.keys("prime-seat:watchers:*")
+                for k in keys:
+                    k_str = k.decode() if isinstance(k, bytes) else str(k)
+                    parts = k_str.split(":")
+                    if len(parts) >= 3 and parts[2].isdigit():
+                        if parts[2] not in watched:
+                            watched.append(parts[2])
+            except Exception:
+                pass
+        return watched
+
     def check_on_demand_queue(self) -> Optional[str]:
         """Pops an on-demand requested showtime ID from Redis queue if available."""
         if self._redis_client:
@@ -219,8 +235,14 @@ class LiveRedisDaemon:
                     except Exception as exc:
                         logger.error("Error on on-demand showtime %s: %s", urgent, exc)
 
-                # 2. Process active showtime roster
-                for showtime_id in list(self.target_showtimes):
+                # 2. Process active showtime roster (actively watched showtimes prioritized first)
+                watched = self.get_watched_showtimes()
+                cycle_roster = list(watched)
+                for sid in self.target_showtimes:
+                    if sid not in cycle_roster:
+                        cycle_roster.append(sid)
+
+                for showtime_id in cycle_roster:
                     if not self.is_running:
                         break
                     try:
@@ -439,7 +461,7 @@ class LiveRedisDaemon:
                 dropped_seats = prev_set - current_occupied_set
                 if dropped_seats:
                     logger.info("🚨 SEAT DROP DETECTED! Seats opened: %s", ", ".join(sorted(dropped_seats)))
-                    await self.dispatch_drop_notification(showtime_id, movie_title, sorted(dropped_seats), url)
+                    # Only notify users who have active watchers registered for these specific seats
                     await self.trigger_seat_alerts(showtime_id, sorted(dropped_seats), movie_title, url)
 
             self.previous_occupied[showtime_id] = current_occupied_set
@@ -661,18 +683,28 @@ class LiveRedisDaemon:
                     raw = self._redis_client.get(f"prime-seat:watchers:{showtime_id}:{cand}")
                     if raw:
                         alert_ids = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                        notified_any = False
                         for alert_id in alert_ids:
                             alert_raw = self._redis_client.get(f"prime-seat:alert:{alert_id}")
                             if alert_raw:
                                 alert_data = json.loads(alert_raw.decode() if isinstance(alert_raw, bytes) else alert_raw)
+                                if alert_data.get("status") == "DROPPED":
+                                    continue  # Already notified, do NOT notify again!
+
                                 alert_data["status"] = "DROPPED"
                                 alert_data["triggeredAt"] = datetime.now(timezone.utc).isoformat()
                                 self._redis_client.set(f"prime-seat:alert:{alert_id}", json.dumps(alert_data))
                                 logger.info("✓ Marked alert '%s' as DROPPED in Redis for seat %s", alert_id, cand)
 
-                                user_topic = alert_data.get("topic")
-                                if user_topic and user_topic != self.ntfy_topic:
-                                    await self.send_push_to_topic(user_topic, movie_title, [cand], checkout_url)
+                                user_topic = alert_data.get("topic") or self.ntfy_topic
+                                await self.send_push_to_topic(user_topic, movie_title, [cand], checkout_url)
+                                notified_any = True
+
+                        # Disarm watcher key in Redis so subsequent cycles never re-trigger
+                        if notified_any:
+                            self._redis_client.delete(f"prime-seat:watchers:{showtime_id}:{cand}")
+                            self._redis_client.hdel(f"prime-seat:watchers:{showtime_id}", cand)
+                            logger.info("✓ Disarmed watcher in Redis for seat %s in showtime %s", cand, showtime_id)
                 except Exception as exc:
                     logger.warning("Error checking watchers for seat %s: %s", cand, exc)
 
