@@ -2,7 +2,7 @@
 // Task 1 (9.0): Scoped to AMC Tysons Corner 16 only. App opens at CALENDAR stage.
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { TheatreSearch } from '../components/TheatreSearch';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { ShowtimeSchedule } from '../components/ShowtimeSchedule';
@@ -14,6 +14,9 @@ import tysonsDb from '../data/tysons_schedule_db.json';
 import { getAuditoriumLayout } from '../data/auditoriums';
 import { useAuditoriumStream, SeatData } from '../hooks/useAuditoriumStream';
 import { useDesktopNotification } from '../hooks/useDesktopNotification';
+import { useUser } from '../context/UserContext';
+import { UserAccountModal } from '../components/UserAccountModal';
+import { SavedAlertsDrawer } from '../components/SavedAlertsDrawer';
 
 // Stage 1 (THEATRES) is retired — Prime Seat is Tysons-only.
 export type BookingStage = 'CALENDAR' | 'SHOWTIMES' | 'SEATMAP';
@@ -39,6 +42,26 @@ export default function Home() {
   const [selectedSeats, setSelectedSeats] = useState<SeatData[]>([]);
   const [watchedSeats, setWatchedSeats] = useState<SeatData[]>([]);
   const [isAlertModalOpen, setIsAlertModalOpen] = useState<boolean>(false);
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
+  const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState<boolean>(false);
+  const [activeAlertCount, setActiveAlertCount] = useState<number>(0);
+  const { user } = useUser();
+
+  const refreshAlertCount = useCallback(() => {
+    if (!user?.id) return;
+    fetch(`/api/alerts?userId=${encodeURIComponent(user.id)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && data.success && Array.isArray(data.alerts)) {
+          setActiveAlertCount(data.alerts.length);
+        }
+      })
+      .catch(() => {});
+  }, [user?.id]);
+
+  useEffect(() => {
+    refreshAlertCount();
+  }, [refreshAlertCount]);
 
   // Active auditorium layout and streaming hook
   const activeAuditorium = getAuditoriumLayout(
@@ -60,11 +83,12 @@ export default function Home() {
   const handleTestPhonePush = async () => {
     try {
       setPushToast('Sending test push to phone & watch...');
+      const targetTopic = user?.topic || 'prime-seat-tysons-vishnu';
       const res = await fetch('/api/notifications/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          topic: 'prime-seat-tysons-vishnu',
+          topic: targetTopic,
           movieTitle: selectedMovie?.title || 'The Cat in the Hat',
           row: 'E',
           seatNumber: 8,
@@ -164,7 +188,7 @@ export default function Home() {
               PRIME <span className="text-sky-400">SEAT</span>
             </h1>
             <span className="text-xs px-2.5 py-0.5 rounded font-mono font-bold bg-neutral-800 text-neutral-300 border border-neutral-700">
-              v10.0.0.2
+              v11.0.0.3
             </span>
           </div>
           <p className="text-xs text-neutral-400 mt-1">
@@ -172,8 +196,37 @@ export default function Home() {
           </p>
         </div>
 
-        {/* Live SSE & Desktop Push Indicators */}
+        {/* Live SSE, Patron Account, Saved Alerts & Push Indicators */}
         <div className="flex flex-wrap items-center gap-3">
+          {/* Saved Alerts Dashboard Drawer Button */}
+          <button
+            onClick={() => setIsAlertsDrawerOpen(true)}
+            title="View Active Saved Alerts Dashboard"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 text-xs font-semibold transition shadow-sm"
+            data-testid="saved-alerts-btn"
+          >
+            <span>🔔 Saved Alerts</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black text-[10px] font-bold">
+              {activeAlertCount}
+            </span>
+          </button>
+
+          {/* Patron Account Profile Button */}
+          <button
+            onClick={() => setIsAccountModalOpen(true)}
+            title="Manage Patron Account & Cross-Device Sync"
+            className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/90 hover:bg-neutral-700 text-xs text-white transition shadow-sm"
+            data-testid="patron-account-btn"
+          >
+            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="font-semibold">{user ? user.handle : 'Sign In'}</span>
+            {user?.isVip && (
+              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                VIP
+              </span>
+            )}
+          </button>
+
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-neutral-800 bg-neutral-900/80 text-xs">
             <span
               className={`w-2 h-2 rounded-full ${
@@ -555,15 +608,32 @@ export default function Home() {
                 onClose={() => {
                   setIsAlertModalOpen(false);
                   setSelectedSeat(null);
+                  refreshAlertCount();
                 }}
                 onArmAlerts={(armed) => {
                   setWatchedSeats(armed);
+                  refreshAlertCount();
                 }}
               />
             )}
           </section>
         )}
       </div>
+
+      {/* Global Patron Account & Activation Modal */}
+      <UserAccountModal
+        isOpen={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
+      />
+
+      {/* Saved Alerts Dashboard Drawer */}
+      <SavedAlertsDrawer
+        isOpen={isAlertsDrawerOpen}
+        onClose={() => {
+          setIsAlertsDrawerOpen(false);
+          refreshAlertCount();
+        }}
+      />
     </main>
   );
 }
