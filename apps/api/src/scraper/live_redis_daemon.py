@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 import httpx
+import redis
 
 # Configure logging
 logging.basicConfig(
@@ -65,6 +66,8 @@ class LiveRedisDaemon:
         env = load_env_local()
         self.redis_url = (
             redis_url
+            or os.getenv("REDIS_URL")
+            or env.get("REDIS_URL")
             or os.getenv("UPSTASH_REDIS_REST_URL")
             or os.getenv("KV_REST_API_URL")
             or env.get("UPSTASH_REDIS_REST_URL")
@@ -86,6 +89,14 @@ class LiveRedisDaemon:
             "146117952",  # Dune: Part Three Dec 18 8:25 AM IMAX
             "145280219",  # Avengers: Doomsday Dolby Cinema
         ]
+
+        self._redis_client: Optional[redis.Redis] = None
+        if self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://"):
+            try:
+                self._redis_client = redis.from_url(self.redis_url, socket_timeout=5.0)
+                logger.info("⚡ Native Redis client connected to %s", self.redis_url.split("@")[-1])
+            except Exception as e:
+                logger.warning("Could not initialize native Redis client: %s", e)
 
         self.previous_occupied: Dict[str, Set[str]] = {}
         self.is_running = False
@@ -226,8 +237,8 @@ class LiveRedisDaemon:
                 "capturedAt": datetime.now(timezone.utc).isoformat(),
             }
 
-            # 1. Publish to Upstash Redis if configured
-            if self.redis_url and self.redis_token:
+            # 1. Publish to Redis if configured
+            if self._redis_client or (self.redis_url and self.redis_token):
                 await self.publish_to_redis(showtime_id, payload)
 
             # 2. Local Dual-Write to live_seat_snapshots.json
@@ -240,40 +251,57 @@ class LiveRedisDaemon:
                 pass
 
     async def publish_to_redis(self, showtime_id: str, payload: Dict[str, Any]) -> None:
-        """Publishes the live seat state to Upstash Redis via REST API."""
-        try:
-            key = f"prime-seat:seats:{showtime_id}"
-            url = f"{self.redis_url}/set/{key}"
-            headers = {"Authorization": f"Bearer {self.redis_token}"}
-            # Set key with 2-hour TTL (7200 seconds)
-            body = json.dumps(payload)
-            res = await self._http_client.post(
-                f"{url}?ex=7200",
-                headers=headers,
-                content=body,
-            )
-            if res.status_code == 200:
-                logger.info("⚡ Synced to Upstash Redis: key='%s'", key)
-            else:
-                logger.warning("Upstash Redis response status %d: %s", res.status_code, res.text)
-        except Exception as exc:
-            logger.error("Failed to publish to Upstash Redis: %s", exc)
+        """Publishes the live seat state to Redis."""
+        key = f"prime-seat:seats:{showtime_id}"
+        body = json.dumps(payload)
+
+        # 1. Native Redis Client (REDIS_URL / rediss://)
+        if self._redis_client:
+            try:
+                self._redis_client.set(key, body, ex=7200)
+                logger.info("⚡ Synced to Redis via TLS connection: key='%s'", key)
+                return
+            except Exception as exc:
+                logger.error("Native Redis set error: %s", exc)
+
+        # 2. Upstash REST API
+        if self.redis_url.startswith("http") and self.redis_token:
+            try:
+                url = f"{self.redis_url}/set/{key}"
+                headers = {"Authorization": f"Bearer {self.redis_token}"}
+                res = await self._http_client.post(
+                    f"{url}?ex=7200",
+                    headers=headers,
+                    content=body,
+                )
+                if res.status_code == 200:
+                    logger.info("⚡ Synced to Upstash Redis: key='%s'", key)
+                else:
+                    logger.warning("Upstash Redis response status %d: %s", res.status_code, res.text)
+            except Exception as exc:
+                logger.error("Failed to publish to Upstash Redis: %s", exc)
 
     async def publish_heartbeat(self) -> None:
-        """Publishes daemon heartbeat to Upstash Redis so frontend shows active status."""
-        if not (self.redis_url and self.redis_token):
-            return
-        try:
-            now_iso = datetime.now(timezone.utc).isoformat()
-            url = f"{self.redis_url}/set/prime-seat:meta:daemon_heartbeat"
-            headers = {"Authorization": f"Bearer {self.redis_token}"}
-            await self._http_client.post(
-                f"{url}?ex=180",
-                headers=headers,
-                content=json.dumps({"status": "ONLINE", "timestamp": now_iso, "interval": self.poll_interval}),
-            )
-        except Exception:
-            pass
+        """Publishes daemon heartbeat to Redis so frontend shows active status."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        body = json.dumps({"status": "ONLINE", "timestamp": now_iso, "interval": self.poll_interval})
+
+        if self._redis_client:
+            try:
+                self._redis_client.set("prime-seat:meta:daemon_heartbeat", body, ex=180)
+            except Exception:
+                pass
+        elif self.redis_url.startswith("http") and self.redis_token:
+            try:
+                url = f"{self.redis_url}/set/prime-seat:meta:daemon_heartbeat"
+                headers = {"Authorization": f"Bearer {self.redis_token}"}
+                await self._http_client.post(
+                    f"{url}?ex=180",
+                    headers=headers,
+                    content=body,
+                )
+            except Exception:
+                pass
 
     def update_local_snapshot(self, showtime_id: str, payload: Dict[str, Any]) -> None:
         """Dual-writes to local live_seat_snapshots.json for instant offline zero-latency read."""
