@@ -48,28 +48,13 @@ function buildTysonsAuditorium11(): AuditoriumLayout {
         num >= 8 &&
         num <= 19;
 
-      // Ground-truth live AMC patron occupancy from verified theatrical telemetry:
-      // Row A is completely open (26 seats); Row B has 5 open seats (B3, B4, B6, B9, B18);
-      // Row D center ADA seats (D13, D14) and Row K ADA seats (K12, K13, K18, K19) are open.
-      // All other rows (C, E, F, G, H, J, L) and all prime recliners are 100% booked by patrons (225 Occupied / 37 Available).
-      const isAud11Available =
-        row === 'A' ||
-        (row === 'B' && (num === 3 || num === 4 || num === 6 || num === 9 || num === 18)) ||
-        (row === 'D' && (num === 13 || num === 14)) ||
-        (row === 'K' && (num === 12 || num === 13 || num === 18 || num === 19));
-      const isOccupied = !isAud11Available;
-      let dropProb: number | undefined;
-      if (isOccupied && isPrime) {
-        dropProb = Number((0.45 + ((rowIdx * 7 + num * 13) % 45) / 100).toFixed(2));
-      }
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
-        seat_type: 'Recliner',
+        status: 'AVAILABLE',
+        seat_type: (row === 'D' && (num === 13 || num === 14)) || (row === 'K' && (num === 12 || num === 13 || num === 18 || num === 19)) ? 'Wheelchair' : 'Recliner',
         is_prime: isPrime,
-        drop_probability: dropProb,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: 26 - num,
       });
@@ -109,24 +94,13 @@ function buildTysonsAuditorium9(): AuditoriumLayout {
   rowsData.forEach(({ row, seatNumbers }, rowIdx) => {
     seatNumbers.forEach((num) => {
       const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 7 && num <= 14;
-      // Realistic patron demand: center sweet spot booked; front and wings open
-      const isCenterCol = num >= 6 && num <= 15;
-      const isMidRow = row === 'D' || row === 'E' || row === 'F' || row === 'G';
-      const isOccupied = isMidRow && isCenterCol && num !== 10 && num !== 12;
-      const isAvail = !isOccupied;
-
-      let dropProb: number | undefined;
-      if (isOccupied && isPrime) {
-        dropProb = Number((0.4 + ((rowIdx * 9 + num * 11) % 50) / 100).toFixed(2));
-      }
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        status: 'AVAILABLE',
         seat_type: 'Recliner',
         is_prime: isPrime,
-        drop_probability: dropProb,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: 20 - num,
       });
@@ -276,21 +250,7 @@ function buildTysonsAuditorium3Imax(): AuditoriumLayout {
     },
   ];
 
-  // Verified AMC live ticketing occupancy from official AMC seatmap (Auditorium 3 IMAX Laser):
-  // Moviegoers heavily reserve center prime sweet-spot (Rows E-L, P-Q); front rows A-D and outer wings remain open (Gold in AMC).
-  const verifiedOccupiedMap: Record<string, number[]> = {
-    E: [10, 11, 12, 13, 14, 15, 17],
-    F: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
-    G: [10, 11, 12, 13, 15, 16, 17, 18, 19],
-    H: [10, 11, 12, 13, 14, 15, 16, 17, 18],
-    J: [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19],
-    K: [9, 10, 11, 13, 14, 15, 16, 17, 18, 19],
-    L: [9, 10, 13, 14, 15, 16, 17, 18],
-    M: [4, 5, 6, 7, 8, 9],
-    N: [3, 4, 17, 18],
-    P: [7, 8, 10, 11, 12, 13, 14, 15, 16, 18, 19],
-    Q: [7, 8, 10, 11, 12, 13, 14, 17],
-  };
+
 
   const seats: SeatData[] = [];
   rowsData.forEach(({ row, seats: rowSeats }, rowIdx) => {
@@ -301,20 +261,13 @@ function buildTysonsAuditorium3Imax(): AuditoriumLayout {
         num >= 9 &&
         num <= 19;
 
-      const isOccupied = Boolean(verifiedOccupiedMap[row]?.includes(num));
-      const isAvail = !isOccupied;
-      let dropProb: number | undefined;
-      if (isOccupied && isPrime) {
-        dropProb = Number((0.42 + ((rowIdx * 7 + num * 11) % 48) / 100).toFixed(2));
-      }
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        status: 'AVAILABLE',
         seat_type: type,
         is_prime: isPrime,
-        drop_probability: dropProb,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: 27 - 1 - colOffset,
       });
@@ -408,23 +361,13 @@ function buildTysonsAuditorium2FourDX(): AuditoriumLayout {
       // 4DX Prime Box: Rows E, F, G (center pods: seats 5 to 12)
       const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 5 && num <= 12;
 
-      // Realistic patron demand: center sweet spot booked; front and wings open
-      const isCenterCol = num >= 6 && num <= 15;
-      const isMidRow = row === 'D' || row === 'E' || row === 'F' || row === 'G';
-      const isOccupied = isMidRow && isCenterCol && num !== 10 && num !== 12;
-      const isAvail = !isOccupied;
-      let dropProb: number | undefined;
-      if (isOccupied && isPrime) {
-        dropProb = Number((0.38 + ((rowIdx * 8 + num * 9) % 45) / 100).toFixed(2));
-      }
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        status: 'AVAILABLE',
         seat_type: type,
         is_prime: isPrime,
-        drop_probability: dropProb,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: 20 - 1 - colOffset,
       });
@@ -555,24 +498,13 @@ function buildTysonsAuditorium7RealD3D(): AuditoriumLayout {
     rowSeats.forEach(({ num, type, colOffset }) => {
       // Prime Sightline Box: Rows E & F, center seats 5 through 10
       const isPrime = (row === 'E' || row === 'F') && num >= 5 && num <= 10;
-      // Realistic patron demand: center sweet spot booked; front and wings open
-      const isCenterCol = num >= 6 && num <= 15;
-      const isMidRow = row === 'D' || row === 'E' || row === 'F' || row === 'G';
-      const isOccupied = isMidRow && isCenterCol && num !== 10 && num !== 12;
-      const isAvail = !isOccupied;
-
-      let dropProb: number | undefined;
-      if (isOccupied && isPrime) {
-        dropProb = Number((0.40 + ((rowIdx * 7 + num * 11) % 45) / 100).toFixed(2));
-      }
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        status: 'AVAILABLE',
         seat_type: type,
         is_prime: isPrime,
-        drop_probability: dropProb,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: 14 - 1 - colOffset,
       });
@@ -618,19 +550,13 @@ function buildTysonsAuditorium6Laser(): AuditoriumLayout {
     for (let num = maxNum; num >= 1; num--) {
       const colIdx = rowOffset + (maxNum - num);
       const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 5 && num <= 10;
-      // Realistic patron demand: center sweet spot booked; front and wings open
-      const isCenterCol = num >= 6 && num <= 15;
-      const isMidRow = row === 'D' || row === 'E' || row === 'F' || row === 'G';
-      const isOccupied = isMidRow && isCenterCol && num !== 10 && num !== 12;
-      const isAvail = !isOccupied;
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        status: 'AVAILABLE',
         seat_type: row === 'D' && (num === 1 || num === 11) ? 'Wheelchair' : 'AMC Signature Recliner',
         is_prime: isPrime,
-        drop_probability: isOccupied && isPrime ? 0.45 : undefined,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: colIdx,
       });
@@ -684,22 +610,13 @@ function buildTysonsAuditorium1Prime(): AuditoriumLayout {
       const colIdx = rowOffset + (num - 1);
       // Prime sightline sweet-spot: Rows E, F, G, center columns 6-15
       const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 6 && num <= 15;
-      const isCenter = num >= 6 && num <= 15;
-      const isMid = row === 'D' || row === 'E' || row === 'F' || row === 'G';
-      const isOccupied = isMid && isCenter && num !== 10 && num !== 11;
-
-      let dropProb: number | undefined;
-      if (isOccupied && isPrime) {
-        dropProb = Number((0.44 + ((rowIdx * 9 + num * 13) % 46) / 100).toFixed(2));
-      }
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        status: 'AVAILABLE',
         seat_type: row === 'D' && (num === 9 || num === 10) ? 'Wheelchair' : 'AMC Signature Recliner',
         is_prime: isPrime,
-        drop_probability: dropProb,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: colIdx,
       });
@@ -800,17 +717,13 @@ function buildTysonsStandardLaserAuditorium(auditoriumNumber: number): Auditoriu
     for (let num = maxNum; num >= 1; num--) {
       const colIdx = rowOffset + (maxNum - num);
       const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 5 && num <= 10;
-      const isCenterCol = num >= 5 && num <= 11;
-      const isMidRow = row === 'D' || row === 'E' || row === 'F' || row === 'G';
-      const isOccupied = isMidRow && isCenterCol && num !== 8 && num !== 9;
-
       seats.push({
         row,
         number: num,
-        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        status: 'AVAILABLE',
         seat_type: row === 'D' && (num === 1 || num === maxNum) ? 'Wheelchair' : 'AMC Signature Recliner',
         is_prime: isPrime,
-        drop_probability: isOccupied && isPrime ? 0.45 : undefined,
+        drop_probability: undefined,
         grid_row: rowIdx,
         grid_col: colIdx,
       });

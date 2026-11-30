@@ -34,3 +34,5 @@ Thumbs.db
 
 # Antigravity temporary assets
 *.png.bak
+vitest.config.mjs
+state/

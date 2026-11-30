@@ -338,6 +338,16 @@ class RollingScheduleHarvester:
         schedule_by_date: Dict[str, List[Dict[str, Any]]] = {}
         total_showtimes_count = 0
 
+        # Load verified live snapshots if available
+        snapshots_path = DEFAULT_OUTPUT_PATH.parent / "live_seat_snapshots.json"
+        snapshots_data: Dict[str, Any] = {}
+        if snapshots_path.exists():
+            try:
+                with open(snapshots_path, "r", encoding="utf-8") as sf:
+                    snapshots_data = json.load(sf)
+            except Exception:
+                pass
+
         for d_str in dates_to_harvest:
             raw_movies = await self.harvest_date_screenings(d_str)
             date_showtimes: List[Dict[str, Any]] = []
@@ -381,6 +391,11 @@ class RollingScheduleHarvester:
                         fmt, clean_time, dolby_seen, laser_movie_map, m_id
                     )
 
+                    st_id = str(st["id"])
+                    avail_count = total_cap
+                    if st_id in snapshots_data:
+                        avail_count = snapshots_data[st_id].get("availableSeats", total_cap)
+
                     showtime_entry: Dict[str, Any] = {
                         "id": st["id"],
                         "theatreId": "amc-tysons-16",
@@ -391,7 +406,7 @@ class RollingScheduleHarvester:
                         "auditoriumId": aud_id,
                         "auditoriumName": aud_name,
                         "totalSeats": total_cap,
-                        "availableSeats": max(int(total_cap * 0.45), 10),
+                        "availableSeats": avail_count,
                         "primeAvailableSeats": 5,
                         "checkoutUrl": st["url"],
                     }
