@@ -12,6 +12,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import signal
 import sys
 from datetime import datetime, timezone
@@ -88,6 +89,7 @@ class LiveRedisDaemon:
             "148208230",  # The Hunger Games 6:40 PM Dolby Cinema
             "146117952",  # Dune: Part Three Dec 18 8:25 AM IMAX
             "145280219",  # Avengers: Doomsday Dolby Cinema
+            "148604265",  # Focker In-Law Standard Digital
         ]
 
         self._redis_client: Optional[redis.Redis] = None
@@ -102,6 +104,20 @@ class LiveRedisDaemon:
         self.is_running = False
         self._session: Optional[StealthBrowserSession] = None
         self._http_client = httpx.AsyncClient(timeout=10.0)
+
+    def check_on_demand_queue(self) -> Optional[str]:
+        """Pops an on-demand requested showtime ID from Redis queue if available."""
+        if self._redis_client:
+            try:
+                item = self._redis_client.rpop("prime-seat:scrape-queue")
+                if item:
+                    val = item.decode("utf-8") if isinstance(item, bytes) else str(item)
+                    val = val.strip()
+                    if val and val.isdigit():
+                        return val
+            except Exception as e:
+                logger.debug("Scrape queue pop: %s", e)
+        return None
 
     async def start(self) -> None:
         """Starts the autonomous daemon loop."""
@@ -125,13 +141,34 @@ class LiveRedisDaemon:
                 iteration += 1
                 logger.info("\n--- [Cycle #%d] Starting live AMC telemetry harvest ---", iteration)
                 
-                for showtime_id in self.target_showtimes:
+                # 1. Process any urgent on-demand user requests
+                urgent = self.check_on_demand_queue()
+                if urgent:
+                    logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST: Showtime %s", urgent)
+                    try:
+                        await self.sync_single_showtime(urgent)
+                        if urgent not in self.target_showtimes:
+                            self.target_showtimes.append(urgent)
+                    except Exception as exc:
+                        logger.error("Error on on-demand showtime %s: %s", urgent, exc)
+
+                # 2. Process active showtime roster
+                for showtime_id in list(self.target_showtimes):
                     if not self.is_running:
                         break
                     try:
                         await self.sync_single_showtime(showtime_id)
                     except Exception as exc:
                         logger.error("Error harvesting showtime %s: %s", showtime_id, exc)
+
+                    # Check queue between showtimes
+                    urgent = self.check_on_demand_queue()
+                    if urgent and urgent not in self.target_showtimes:
+                        try:
+                            await self.sync_single_showtime(urgent)
+                            self.target_showtimes.append(urgent)
+                        except Exception as exc:
+                            logger.error("Error on on-demand showtime %s: %s", urgent, exc)
 
                     # Polite human pacing between showtime requests
                     await asyncio.sleep(2.0)
@@ -143,6 +180,15 @@ class LiveRedisDaemon:
                 for _ in range(self.poll_interval):
                     if not self.is_running:
                         break
+                    # Poll queue during sleep so user requests don't wait for cycle to end
+                    urgent = self.check_on_demand_queue()
+                    if urgent and urgent not in self.target_showtimes:
+                        logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST DURING SLEEP: Showtime %s", urgent)
+                        try:
+                            await self.sync_single_showtime(urgent)
+                            self.target_showtimes.append(urgent)
+                        except Exception as exc:
+                            logger.error("Error on on-demand showtime %s: %s", urgent, exc)
                     await asyncio.sleep(1.0)
 
         finally:
@@ -161,52 +207,113 @@ class LiveRedisDaemon:
 
             harvested = await page.evaluate("""() => {
                 const map = document.querySelector("div[aria-label='Seat Selection Map']");
-                const inputs = map ? Array.from(map.querySelectorAll('input')) : Array.from(document.querySelectorAll('input'));
+                const inputs = map ? Array.from(map.querySelectorAll('input')) : Array.from(document.querySelectorAll('input[type="checkbox"][aria-label]'));
                 
-                const titleEl = document.querySelector('h1, h2, h3');
-                const movieTitle = titleEl ? titleEl.innerText.trim() : 'AMC Feature';
+                const titleEl = document.querySelector('h1, h2, h3, [class*="movieTitle"], [class*="ShowtimeInformation-movie"]');
+                const movieTitle = titleEl ? titleEl.innerText.trim() : '';
                 
-                const occupiedKeys = [];
-                const availableKeys = [];
+                const infoEl = document.querySelector('[class*="ShowtimeInformation"], [class*="showtimeInfo"]');
+                const infoText = infoEl ? infoEl.innerText : '';
                 
-                for (const el of inputs) {
+                const rawInputs = inputs.map(el => {
                     const label = el.closest('label');
+                    const aria = (el.getAttribute('aria-label') || (label ? label.getAttribute('aria-label') : '') || '').trim();
                     const name = el.getAttribute('name') || '';
-                    const aria = (el.getAttribute('aria-label') || (label ? label.getAttribute('aria-label') : '') || '').toLowerCase();
                     const disabled = el.disabled || el.getAttribute('aria-disabled') === 'true' || (label && label.className.includes('disabled'));
-                    
-                    if (name) {
-                        if (disabled || aria.includes('occupied')) {
-                            occupiedKeys.push(name);
-                        } else {
-                            availableKeys.push(name);
-                        }
-                    }
-                }
+                    const rect = el.getBoundingClientRect();
+                    return {
+                        name,
+                        aria,
+                        disabled: disabled || aria.toLowerCase().includes('occupied'),
+                        x: Math.round(rect.x),
+                        y: Math.round(rect.y)
+                    };
+                });
                 
                 return {
                     movieTitle,
-                    totalSeats: occupiedKeys.length + availableKeys.length,
-                    occupiedCount: occupiedKeys.length,
-                    availableCount: availableKeys.length,
-                    occupiedKeys: occupiedKeys,
+                    infoText,
+                    rawInputs
                 };
             }""")
 
-            total = harvested.get("totalSeats", 0)
-            occupied_count = harvested.get("occupiedCount", 0)
-            available_count = harvested.get("availableCount", 0)
-            occupied_keys = harvested.get("occupiedKeys", [])
-            movie_title = harvested.get("movieTitle", "AMC Presentation")
+            raw_inputs = harvested.get("rawInputs", [])
+            movie_title = harvested.get("movieTitle") or "AMC Presentation"
+            info_text = harvested.get("infoText", "")
 
-            if total == 0:
+            if not raw_inputs:
                 logger.warning("No seat nodes detected for showtime %s (AMC Cloudflare Challenge or Ticketing Closed)", showtime_id)
                 return
 
+            # Infer format
+            screen_format = "STANDARD"
+            if "dolby" in info_text.lower() or "dolby" in movie_title.lower():
+                screen_format = "DOLBY_CINEMA"
+            elif "imax" in info_text.lower():
+                screen_format = "IMAX_LASER"
+            elif "prime" in info_text.lower():
+                screen_format = "PRIME"
+            elif "3d" in info_text.lower():
+                screen_format = "REALD_3D"
+
+            seat_pattern = re.compile(r"([A-Z])(\d+)")
+            parsed_seats = []
+            rows_found = set()
+            occupied_keys = []
+            available_keys = []
+
+            for item in raw_inputs:
+                aria = item.get("aria", "")
+                name = item.get("name", "")
+                m = seat_pattern.search(name) or seat_pattern.search(aria)
+                if not m:
+                    continue
+                row = m.group(1)
+                num = int(m.group(2))
+                seat_key = f"{row}{num}"
+                rows_found.add(row)
+
+                is_occupied = item.get("disabled", False) or "occupied" in aria.lower()
+                if is_occupied:
+                    occupied_keys.append(seat_key)
+                else:
+                    available_keys.append(seat_key)
+
+                seat_type = "Recliner"
+                if "wheelchair" in aria.lower():
+                    seat_type = "Wheelchair"
+                elif "companion" in aria.lower():
+                    seat_type = "Companion"
+
+                parsed_seats.append({
+                    "row": row,
+                    "number": num,
+                    "status": "OCCUPIED" if is_occupied else "AVAILABLE",
+                    "seat_type": seat_type,
+                    "x": item.get("x", 0),
+                    "y": item.get("y", 0),
+                })
+
+            sorted_rows = sorted(rows_found)
+            row_to_grid = {r: i for i, r in enumerate(sorted_rows)}
+
+            for s in parsed_seats:
+                s["grid_row"] = row_to_grid[s["row"]]
+                s["grid_col"] = s["number"] - 1
+                row_idx = s["grid_row"]
+                total_r = len(sorted_rows)
+                is_mid = (total_r >= 4) and (total_r * 0.25 <= row_idx <= total_r * 0.8)
+                s["is_prime"] = is_mid and (5 <= s["number"] <= 18)
+
+            total = len(parsed_seats)
+            occupied_count = len(occupied_keys)
+            available_count = len(available_keys)
+
             logger.info(
-                "✓ Showtime %s (%s): %d Total | %d Available | %d Occupied",
+                "✓ Showtime %s (%s - %s): %d Total | %d Available | %d Occupied",
                 showtime_id,
                 movie_title,
+                screen_format,
                 total,
                 available_count,
                 occupied_count,
@@ -230,10 +337,14 @@ class LiveRedisDaemon:
                 "isLive": True,
                 "source": "LIVE_REDIS_DAEMON",
                 "movieTitle": movie_title,
+                "screenFormat": screen_format,
+                "auditoriumName": f"Auditorium ({total} seats)",
                 "totalSeats": total,
                 "occupiedSeats": occupied_count,
                 "availableSeats": available_count,
                 "occupiedSeatKeys": occupied_keys,
+                "availableSeatKeys": available_keys,
+                "seats": parsed_seats,
                 "capturedAt": datetime.now(timezone.utc).isoformat(),
             }
 
