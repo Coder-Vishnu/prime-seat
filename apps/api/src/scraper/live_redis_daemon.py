@@ -42,6 +42,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from scraper.stealth_engine import StealthBrowserSession, StealthBrowserConfig
 
 
+def find_showtime_meta(showtime_id: str) -> Optional[Dict[str, Any]]:
+    """Looks up showtime metadata in tysons_schedule_db.json."""
+    if SCHEDULE_DB_PATH.exists():
+        try:
+            with open(SCHEDULE_DB_PATH, "r", encoding="utf-8") as f:
+                db = json.load(f)
+            dates = db.get("dates", {})
+            for d, list_st in dates.items():
+                for st in list_st:
+                    if str(st.get("id")) == str(showtime_id):
+                        return st
+        except Exception:
+            pass
+    return None
+
+
 def load_env_local() -> Dict[str, str]:
     """Loads environment variables from apps/web/.env.local if present."""
     env_vars = {}
@@ -109,11 +125,14 @@ class LiveRedisDaemon:
         """
         discovered = set()
         
-        # Base tentpole anchors
-        discovered.add("148208230")  # Hunger Games Nov 30 6:40 PM Dolby Cinema
-        discovered.add("146117952")  # Dune: Part Three Dec 18 8:25 AM IMAX
-        discovered.add("145280219")  # Avengers: Doomsday Dolby Cinema
-        discovered.add("148604265")  # Focker In-Law Standard Digital
+        # Base tentpole anchors (always tracked)
+        anchors = [
+            "148737909",  # Elsinore Dec 2 4:20 PM Auditorium 4
+            "148208230",  # Hunger Games Nov 30 6:40 PM Dolby Cinema
+            "148604265",  # Focker In-Law Standard Digital
+            "146117952",  # Dune: Part Three Dec 18 8:25 AM IMAX
+            "145280219",  # Avengers: Doomsday Dolby Cinema
+        ]
 
         if SCHEDULE_DB_PATH.exists():
             try:
@@ -127,6 +146,8 @@ class LiveRedisDaemon:
                     now_utc.strftime("%Y-%m-%d"),
                     "2026-11-30",
                     "2026-12-01",
+                    "2026-12-02",
+                    "2026-12-03",
                     "2026-12-18",
                 ]
 
@@ -139,8 +160,9 @@ class LiveRedisDaemon:
             except Exception as e:
                 logger.warning("Could not parse schedule DB: %s", e)
 
-        # Cap rotation to top 15 showtimes to prevent rate limits
-        return sorted(list(discovered))[:15]
+        # Ensure anchors are always first, then top discovered showtimes
+        additional = [s for s in sorted(list(discovered)) if s not in anchors][:15]
+        return anchors + additional
 
     def check_on_demand_queue(self) -> Optional[str]:
         """Pops an on-demand requested showtime ID from Redis queue if available."""
@@ -246,11 +268,44 @@ class LiveRedisDaemon:
                 const map = document.querySelector("div[aria-label='Seat Selection Map']");
                 const inputs = map ? Array.from(map.querySelectorAll('input')) : Array.from(document.querySelectorAll('input[type="checkbox"][aria-label]'));
                 
-                const titleEl = document.querySelector('h1, h2, h3, [class*="movieTitle"], [class*="ShowtimeInformation-movie"]');
-                const movieTitle = titleEl ? titleEl.innerText.trim() : '';
+                let movieTitle = '';
+                const titleSelectors = [
+                    '[class*="ShowtimeInformation-movie"]',
+                    '[class*="movieTitle"]',
+                    '[data-testid="movie-title"]',
+                    'h1',
+                    'h2',
+                    'h3'
+                ];
+                for (const sel of titleSelectors) {
+                    const el = document.querySelector(sel);
+                    if (el && el.innerText.trim() && !el.innerText.trim().toLowerCase().includes('select seat')) {
+                        movieTitle = el.innerText.trim();
+                        break;
+                    }
+                }
                 
                 const infoEl = document.querySelector('[class*="ShowtimeInformation"], [class*="showtimeInfo"]');
                 const infoText = infoEl ? infoEl.innerText : '';
+                
+                // Auto-detect auditorium number from DOM or script tags
+                const fullText = (infoText + ' ' + (document.body ? document.body.innerText : '')).slice(0, 4000);
+                let detectedAud = null;
+                const audMatch = fullText.match(/\\b(?:Auditorium|Aud|Screen)\\s*#?\\s*(\\d+)\\b/i);
+                if (audMatch) {
+                    detectedAud = parseInt(audMatch[1], 10);
+                }
+                
+                if (!detectedAud) {
+                    const scripts = Array.from(document.querySelectorAll('script:not([src])'));
+                    for (const s of scripts) {
+                        const m = s.innerText.match(/"(?:auditoriumNumber|screenNumber|auditorium|screen)"\\s*:\\s*"?(\\d+)"?/i);
+                        if (m) {
+                            detectedAud = parseInt(m[1], 10);
+                            break;
+                        }
+                    }
+                }
                 
                 const rawInputs = inputs.map(el => {
                     const label = el.closest('label');
@@ -270,28 +325,40 @@ class LiveRedisDaemon:
                 return {
                     movieTitle,
                     infoText,
+                    detectedAud,
                     rawInputs
                 };
             }""")
 
             raw_inputs = harvested.get("rawInputs", [])
-            movie_title = harvested.get("movieTitle") or "AMC Presentation"
+            movie_title = harvested.get("movieTitle") or ""
             info_text = harvested.get("infoText", "")
+            detected_aud = harvested.get("detectedAud")
 
             if not raw_inputs:
                 logger.warning("No seat nodes detected for showtime %s (AMC Cloudflare Challenge or Ticketing Closed)", showtime_id)
                 return
 
+            st_meta = find_showtime_meta(showtime_id)
+            if not movie_title or movie_title.lower() in ["select seats", "amc presentation", "showtime information"]:
+                if st_meta and st_meta.get("movieId"):
+                    movie_title = st_meta.get("movieTitle") or st_meta.get("movieId").replace("-", " ").title()
+                else:
+                    movie_title = "AMC Presentation"
+
             # Infer format
-            screen_format = "STANDARD"
-            if "dolby" in info_text.lower() or "dolby" in movie_title.lower():
-                screen_format = "DOLBY_CINEMA"
-            elif "imax" in info_text.lower():
-                screen_format = "IMAX_LASER"
-            elif "prime" in info_text.lower():
-                screen_format = "PRIME"
-            elif "3d" in info_text.lower():
-                screen_format = "REALD_3D"
+            if st_meta and st_meta.get("format"):
+                screen_format = st_meta.get("format")
+            else:
+                screen_format = "STANDARD"
+                if "dolby" in info_text.lower() or "dolby" in movie_title.lower():
+                    screen_format = "DOLBY_CINEMA"
+                elif "imax" in info_text.lower():
+                    screen_format = "IMAX_LASER"
+                elif "prime" in info_text.lower():
+                    screen_format = "PRIME"
+                elif "3d" in info_text.lower():
+                    screen_format = "REALD_3D"
 
             seat_pattern = re.compile(r"([A-Z])(\d+)")
             parsed_seats = []
@@ -368,6 +435,30 @@ class LiveRedisDaemon:
 
             self.previous_occupied[showtime_id] = current_occupied_set
 
+            # Auditorium naming
+            if detected_aud:
+                auditorium_name = f"Auditorium {detected_aud} ({screen_format})"
+            elif st_meta and st_meta.get("auditoriumName") and "auditorium" in st_meta["auditoriumName"].lower():
+                auditorium_name = st_meta["auditoriumName"]
+            elif total == 262:
+                auditorium_name = "Auditorium 11 (Dolby Cinema)"
+            elif total == 350:
+                auditorium_name = "Auditorium 3 (IMAX with Laser)"
+            elif total == 161:
+                auditorium_name = "Auditorium 9 (Dolby Cinema)"
+            elif total == 125:
+                auditorium_name = "Auditorium 2 (4DX)"
+            elif total == 180:
+                auditorium_name = "Auditorium 1 (Prime)"
+            elif total == 134 or total == 126:
+                auditorium_name = "Auditorium 4 (Laser)"
+            elif total == 104:
+                auditorium_name = "Auditorium 6 (Laser)"
+            elif total == 114:
+                auditorium_name = "Auditorium 15 (Laser)"
+            else:
+                auditorium_name = f"Auditorium ({screen_format} - {total} seats)"
+
             # Build canonical payload
             payload = {
                 "showtimeId": showtime_id,
@@ -375,7 +466,7 @@ class LiveRedisDaemon:
                 "source": "LIVE_REDIS_DAEMON",
                 "movieTitle": movie_title,
                 "screenFormat": screen_format,
-                "auditoriumName": f"Auditorium ({total} seats)",
+                "auditoriumName": auditorium_name,
                 "totalSeats": total,
                 "occupiedSeats": occupied_count,
                 "availableSeats": available_count,
@@ -488,19 +579,30 @@ class LiveRedisDaemon:
                 f"Location: AMC Tysons Corner 16\n"
                 f"Time: {datetime.now(timezone.utc).strftime('%I:%M %p UTC')}"
             )
-            headers = {
-                "Title": f"⚡ AMC Seat Drop: {seats_str} Just Opened!",
-                "Priority": "urgent",
-                "Tags": "movie_camera,tada,bell",
-                "Click": checkout_url,
-                "Actions": f"view, Book Now on AMC, {checkout_url}",
+            # Post standardized JSON payload to ntfy relay for full Unicode support
+            payload = {
+                "topic": self.ntfy_topic,
+                "title": f"⚡ AMC Seat Drop: {seats_str} Just Opened!",
+                "message": body,
+                "priority": 5,
+                "tags": ["movie_camera", "bell", "tada"],
+                "click": checkout_url,
+                "actions": [
+                    {
+                        "action": "view",
+                        "label": "🎟️ Book on AMC Now",
+                        "url": checkout_url,
+                    }
+                ],
             }
-            await self._http_client.post(
-                f"https://ntfy.sh/{self.ntfy_topic}",
-                headers=headers,
-                content=body.encode("utf-8"),
+            res = await self._http_client.post(
+                "https://ntfy.sh",
+                json=payload,
             )
-            logger.info("✓ Push alert successfully delivered to https://ntfy.sh/%s", self.ntfy_topic)
+            if res.status_code == 200:
+                logger.info("✓ Push alert successfully delivered to https://ntfy.sh/%s", self.ntfy_topic)
+            else:
+                logger.warning("Push alert response: %d %s", res.status_code, res.text)
         except Exception as exc:
             logger.error("Failed to deliver push notification: %s", exc)
 

@@ -373,7 +373,7 @@ export default function Home() {
                 </h2>
                 <p className="text-xs text-neutral-400 mt-0.5 flex flex-wrap items-center gap-2">
                   <span>
-                    {selectedTheatre.name} · {activeAuditorium.name} ({activeAuditorium.totalPhysicalCapacity} physical seats)
+                    {selectedTheatre.name} · {liveMetadata?.auditoriumName || activeAuditorium.name} ({liveMetadata?.totalSeats || activeAuditorium.totalPhysicalCapacity} physical seats)
                   </span>
                   {liveMetadata?.isLive && (
                     <span
