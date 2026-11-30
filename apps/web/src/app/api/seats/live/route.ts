@@ -204,6 +204,22 @@ async function fetchFromRedis(showtimeId: string): Promise<any | null> {
   return null;
 }
 
+/**
+ * Enqueues an on-demand scrape request into Redis so the local scraping daemon
+ * can immediately prioritize and harvest this specific showtime.
+ */
+async function enqueueOnDemandScrape(showtimeId: string) {
+  try {
+    const client = await getRedisClient();
+    if (client && client.isOpen) {
+      // Add to queue with 5-minute deduplication
+      await client.lPush('prime-seat:scrape-queue', showtimeId);
+    }
+  } catch {
+    // Non-blocking fallback
+  }
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const showtimeId = searchParams.get('showtimeId') || '';
@@ -230,38 +246,71 @@ export async function GET(request: NextRequest) {
 
   // 2. Check Upstash / Cloud Redis (Autonomous Live Scraping Daemon)
   const redisSnapshot = await fetchFromRedis(showtimeId);
-  if (redisSnapshot && Array.isArray(redisSnapshot.occupiedSeatKeys)) {
-    const hyd = hydrateLayoutWithKeys(layout, {
-      occupiedKeys: redisSnapshot.occupiedSeatKeys,
-      showtimeId,
-    });
+  if (redisSnapshot) {
+    // If the daemon captured the actual physical seats directly from AMC's DOM
+    if (Array.isArray(redisSnapshot.seats) && redisSnapshot.seats.length > 0) {
+      const payload = {
+        showtimeId,
+        isLive: true,
+        source: 'LIVE_REDIS_DAEMON',
+        movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || 'AMC Feature',
+        auditoriumName: redisSnapshot.auditoriumName || `Auditorium (${redisSnapshot.totalSeats} seats)`,
+        screenFormat: redisSnapshot.screenFormat || showtimeMeta?.format || 'STANDARD',
+        totalSeats: redisSnapshot.totalSeats || redisSnapshot.seats.length,
+        occupiedSeats: redisSnapshot.occupiedSeats ?? redisSnapshot.seats.filter((s: any) => s.status === 'OCCUPIED').length,
+        availableSeats: redisSnapshot.availableSeats ?? redisSnapshot.seats.filter((s: any) => s.status === 'AVAILABLE').length,
+        seats: redisSnapshot.seats,
+        capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
+      };
 
-    const payload = {
-      showtimeId,
-      isLive: true,
-      source: 'LIVE_REDIS_DAEMON',
-      movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
-      auditoriumName: layout.name,
-      screenFormat: layout.screenFormat,
-      totalSeats: layout.totalPhysicalCapacity,
-      occupiedSeats: hyd.occupiedCount,
-      availableSeats: hyd.availableCount,
-      seats: hyd.seats,
-      capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
-    };
+      snapshotCache.set(showtimeId, {
+        timestamp: now,
+        data: payload,
+      });
 
-    snapshotCache.set(showtimeId, {
-      timestamp: now,
-      data: payload,
-    });
+      return NextResponse.json(
+        {
+          ...payload,
+          cached: false,
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
+    } else if (Array.isArray(redisSnapshot.occupiedSeatKeys)) {
+      const hyd = hydrateLayoutWithKeys(layout, {
+        occupiedKeys: redisSnapshot.occupiedSeatKeys,
+        showtimeId,
+      });
 
-    return NextResponse.json(
-      {
-        ...payload,
-        cached: false,
-      },
-      { headers: NO_CACHE_HEADERS }
-    );
+      const payload = {
+        showtimeId,
+        isLive: true,
+        source: 'LIVE_REDIS_DAEMON',
+        movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
+        auditoriumName: layout.name,
+        screenFormat: layout.screenFormat,
+        totalSeats: layout.totalPhysicalCapacity,
+        occupiedSeats: hyd.occupiedCount,
+        availableSeats: hyd.availableCount,
+        seats: hyd.seats,
+        capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
+      };
+
+      snapshotCache.set(showtimeId, {
+        timestamp: now,
+        data: payload,
+      });
+
+      return NextResponse.json(
+        {
+          ...payload,
+          cached: false,
+        },
+        { headers: NO_CACHE_HEADERS }
+      );
+    }
+  } else {
+    // Showtime not yet cached in Redis: enqueue on-demand scrape request for the daemon
+    enqueueOnDemandScrape(showtimeId).catch(() => {});
   }
 
   // 3. Check verified live seat snapshots (Instant 0-latency ground truth)
