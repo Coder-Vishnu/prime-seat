@@ -431,9 +431,15 @@ class LiveRedisDaemon:
             sorted_rows = sorted(rows_found)
             row_to_grid = {r: i for i, r in enumerate(sorted_rows)}
 
+            # Group by row to determine column layout (1 on the right, higher numbers to the left)
+            row_max = {}
+            for s in parsed_seats:
+                row_max[s["row"]] = max(row_max.get(s["row"], 0), s["number"])
+
             for s in parsed_seats:
                 s["grid_row"] = row_to_grid[s["row"]]
-                s["grid_col"] = s["number"] - 1
+                max_num = row_max.get(s["row"], s["number"])
+                s["grid_col"] = max_num - s["number"]
                 row_idx = s["grid_row"]
                 total_r = len(sorted_rows)
                 is_mid = (total_r >= 4) and (total_r * 0.25 <= row_idx <= total_r * 0.8)
