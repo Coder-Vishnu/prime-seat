@@ -74,7 +74,7 @@ def load_env_local() -> Dict[str, str]:
 
 
 class LiveRedisDaemon:
-    COOLDOWN_TIERS_SEC = (300, 900, 1800)  # 5m -> 15m -> 30m per-showtime 429 backoff
+    COOLDOWN_TIERS_SEC = (900, 1800, 3600)  # 15m -> 30m -> 60m per-showtime 429 backoff
     MIN_INTER_SHOWTIME_DELAY_SEC = 10.0
     MAX_INTER_SHOWTIME_DELAY_SEC = 18.0
 
@@ -108,7 +108,7 @@ class LiveRedisDaemon:
             or ""
         )
         self.adaptive_mode = poll_interval is None
-        self.poll_interval = int(poll_interval) if poll_interval is not None else 150
+        self.poll_interval = int(poll_interval) if poll_interval is not None else 300
         self.ntfy_topic = ntfy_topic or env.get("NTFY_TOPIC", "prime-seat-tysons-vishnu")
         # Strictly monitor only explicitly requested showtimes (if passed via CLI) + active Redis alerts
         self.target_showtimes = list(target_showtimes) if target_showtimes else []
@@ -185,8 +185,13 @@ class LiveRedisDaemon:
                 continue
         return None
 
+    @staticmethod
+    def _current_local_hour() -> int:
+        """Returns current local hour (0-23) for quiet-hours pacing."""
+        return datetime.now().hour
+
     def compute_cycle_sleep_seconds(self, active_showtime_ids: List[str]) -> int:
-        """Computes adaptive jittered sleep duration between cycles based on alert count & urgency."""
+        """Computes adaptive jittered sleep duration between cycles based on alert count, horizon & time of day."""
         if not active_showtime_ids:
             return 30
 
@@ -195,12 +200,20 @@ class LiveRedisDaemon:
         else:
             hours_list = [h for h in (self._hours_until_showtime(sid) for sid in active_showtime_ids) if h is not None]
             min_hours = min(hours_list) if hours_list else None
-            if min_hours is not None and min_hours <= 2.5:
+            if min_hours is not None and min_hours <= 3.0:
                 base = 90.0
             elif min_hours is not None and min_hours <= 24.0:
                 base = 120.0
+            elif min_hours is not None and min_hours <= 72.0:
+                base = 180.0
             else:
-                base = 150.0
+                base = 300.0
+
+            # Let IP rate-limit bucket drain completely during overnight low-cancellation hours (2 AM - 7 AM)
+            local_hour = self._current_local_hour()
+            if 2 <= local_hour < 7 and (min_hours is None or min_hours > 6.0):
+                base = max(base, 600.0)
+
             # Spread traffic cleanly when monitoring 2-3 showtimes simultaneously
             extra_showtimes = max(0, len(active_showtime_ids) - 1)
             base += extra_showtimes * 30.0
@@ -294,7 +307,7 @@ class LiveRedisDaemon:
             else "Active Redis Watchers Only (no background showtimes)"
         )
         interval_label = (
-            "Adaptive (90s-210s + jitter, anti-429)"
+            "Adaptive (90s-300s daytime / 600s overnight + jitter, anti-429)"
             if self.adaptive_mode
             else f"{self.poll_interval} seconds (±15% jitter)"
         )
@@ -998,7 +1011,7 @@ def main():
         "--interval",
         type=int,
         default=None,
-        help="Base poll interval in seconds (default: adaptive 90-210s anti-429 pacing)",
+        help="Base poll interval in seconds (default: adaptive 90-300s daytime / 600s overnight)",
     )
     parser.add_argument("--redis-url", type=str, default="", help="Upstash Redis REST URL")
     parser.add_argument("--redis-token", type=str, default="", help="Upstash Redis REST Token")

@@ -159,19 +159,36 @@ def _make_clean_daemon(monkeypatch, poll_interval=None):
 def test_adaptive_cycle_pacing_scales_for_multiple_showtimes(monkeypatch):
     daemon = _make_clean_daemon(monkeypatch, poll_interval=None)
     assert daemon.adaptive_mode is True
-    assert daemon.poll_interval == 150
+    assert daemon.poll_interval == 300
     assert daemon.compute_cycle_sleep_seconds([]) == 30
 
     monkeypatch.setattr("scraper.live_redis_daemon.find_showtime_meta", lambda _sid: None)
+    monkeypatch.setattr("scraper.live_redis_daemon.LiveRedisDaemon._current_local_hour", staticmethod(lambda: 14))
     with monkeypatch.context() as m:
         m.setattr("scraper.live_redis_daemon.random.uniform", lambda _a, _b: 1.0)
-        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 150
-        assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909"]) == 180
-        assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909", "999999999"]) == 210
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 300
+        assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909"]) == 330
+        assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909", "999999999"]) == 360
+
+        # Showtime-horizon scaling (3h, 12h, 48h, 200h)
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 2.0))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 90
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 12.0))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 120
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 48.0))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 180
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 200.0))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 300
+
+        # Overnight quiet hours slow distant showtimes to 600s but keep urgent (<6h) fast
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._current_local_hour", staticmethod(lambda: 3))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 600
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 2.0))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 90
 
     for _ in range(20):
         s = daemon.compute_cycle_sleep_seconds(["145280219"])
-        assert int(round(150 * 0.85)) <= s <= int(round(150 * 1.15))
+        assert int(round(300 * 0.85)) <= s <= int(round(300 * 1.15))
         d = daemon.compute_inter_showtime_delay()
         assert 10.0 <= d <= 18.0
 
@@ -187,28 +204,28 @@ def test_exponential_cooldown_and_retry_after(monkeypatch):
     monkeypatch.setattr("scraper.live_redis_daemon.time.monotonic", lambda: now[0])
     monkeypatch.setattr("scraper.live_redis_daemon.random.uniform", lambda _a, _b: 10.0)
 
-    # 1st 429/WAF -> 300s + 10s jitter; unrelated showtimes stay unblocked
+    # 1st 429/WAF -> 900s (15m) + 10s jitter; unrelated showtimes stay unblocked
     w1 = daemon.record_rate_limit("145280219")
-    assert w1 == 310
-    assert daemon.cooldown_remaining("145280219") == 310
+    assert w1 == 910
+    assert daemon.cooldown_remaining("145280219") == 910
     assert daemon.cooldown_remaining("148737909") == 0
 
     # Once cooldown expires, consecutive failure count remains so repeated 429 escalates
-    now[0] += 311.0
+    now[0] += 911.0
     assert daemon.cooldown_remaining("145280219") == 0
     w2 = daemon.record_rate_limit("145280219")
-    assert w2 == 910
+    assert w2 == 1810
 
-    now[0] += 911.0
+    now[0] += 1811.0
     w3 = daemon.record_rate_limit("145280219")
-    assert w3 == 1810
+    assert w3 == 3610
 
     # Retry-After larger than tier is respected
-    now[0] += 1811.0
-    w4 = daemon.record_rate_limit("145280219", retry_after_sec=2400)
-    assert w4 == 2410
+    now[0] += 3611.0
+    w4 = daemon.record_rate_limit("145280219", retry_after_sec=3600)
+    assert w4 == 3610
 
     # Healthy harvest resets backoff state cleanly
     daemon.record_success("145280219")
     assert daemon.cooldown_remaining("145280219") == 0
-    assert daemon.record_rate_limit("145280219") == 310
+    assert daemon.record_rate_limit("145280219") == 910
