@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { TYSONS_THEATRE } from '@/data/theatres';
 import { getShowtimes, getMovies } from '@/data/showtimes';
 import { getAuditoriumLayout } from '@/data/auditoriums';
+import { redisGet, redisSet, redisHGetAll } from '@/lib/redis';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -17,11 +18,13 @@ interface PollResult {
   source: string;
   scannedShowtimes: number;
   plfShowtimesFound: number;
+  activeWatchersFound: number;
   dispatches: Array<{
     movieTitle: string;
     showtime: string;
     auditorium: string;
-    primeAvailable: number;
+    seatKey: string;
+    topic: string;
     ntfyId?: string;
   }>;
 }
@@ -37,11 +40,11 @@ export async function POST(request: Request) {
 async function handlePoll(request: Request): Promise<NextResponse> {
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10);
-  const topic = process.env.NTFY_TOPIC || 'prime-seat-tysons-vishnu';
   const vendorKey = process.env.AMC_VENDOR_KEY;
 
   let scannedShowtimes = 0;
   let plfShowtimes = 0;
+  let activeWatchersFound = 0;
   const dispatches: PollResult['dispatches'] = [];
   let source = 'CACHED_SCHEDULE';
 
@@ -80,77 +83,123 @@ async function handlePoll(request: Request): Promise<NextResponse> {
 
     scannedShowtimes = showtimesList.length;
 
-    // 2. Scan PLF showtimes for Prime Sightline vacancies (prioritize today's imminent drops)
-    // Cap to at most 3 highest-priority alerts per polling cycle to keep phone/watch clean
-    const candidateAlerts: Array<{
-      st: any;
-      movieTitle: string;
-      layout: any;
-      primeAvailable: number;
-    }> = [];
-
+    // 2. Scan showtimes ONLY for actively watched seats registered by users in Redis.
+    // NEVER broadcast unprompted alerts for unwatched movies/showtimes!
     for (const st of showtimesList) {
       const isPlf = ['DOLBY_CINEMA', 'IMAX_LASER', '4DX', 'REALD_3D'].includes(st.format);
       if (!isPlf) continue;
       plfShowtimes++;
 
-      const primeAvailable = Number(st.primeAvailableSeats ?? 0);
-      if (primeAvailable <= 0) continue;
+      // Check if there are active registered watchers for this showtime in Redis
+      let watchersMap: Record<string, string> = {};
+      try {
+        watchersMap = await redisHGetAll(`prime-seat:watchers:${st.id}`);
+      } catch {
+        watchersMap = {};
+      }
+
+      const watchedSeatKeys = Object.keys(watchersMap);
+      if (watchedSeatKeys.length === 0) {
+        // No user has armed an alert for this showtime: skip completely!
+        continue;
+      }
+
+      activeWatchersFound += watchedSeatKeys.length;
+
+      // Fetch live seat snapshot from Redis
+      let liveData: any = null;
+      try {
+        const liveRaw = await redisGet(`prime-seat:seats:${st.id}`);
+        if (liveRaw) {
+          liveData = typeof liveRaw === 'string' ? JSON.parse(liveRaw) : liveRaw;
+        }
+      } catch {}
+
+      if (!liveData) continue;
+
+      const occKeys: string[] = liveData.occupiedSeatKeys || liveData.occupiedKeys || [];
+      const availKeys: string[] = liveData.availableSeatKeys || liveData.availableKeys || [];
 
       const layout = getAuditoriumLayout(st.auditoriumId);
       const movie = moviesMap.get(st.movieId);
-      const movieTitle = movie?.title || 'Featured Film';
+      const movieTitle = movie?.title || liveData.movieTitle || 'Featured Film';
 
-      const alertKey = `${st.id}-prime-alert`;
-      const lastSent = dispatchCooldownMap.get(alertKey);
+      for (const seatKey of watchedSeatKeys) {
+        // Check if this watched seat is currently available
+        const isOccupied = occKeys.includes(seatKey) || occKeys.includes(`${seatKey[0]}-${seatKey.slice(1)}`);
+        const isAvailable = availKeys.length > 0
+          ? (availKeys.includes(seatKey) || availKeys.includes(`${seatKey[0]}-${seatKey.slice(1)}`))
+          : !isOccupied;
 
-      // Only consider if not dispatched in the last 30 minutes
-      if (!lastSent || now.getTime() - lastSent > COOLDOWN_MS) {
-        candidateAlerts.push({ st, movieTitle, layout, primeAvailable });
-      }
-    }
+        if (!isAvailable) continue;
 
-    // Sort candidate alerts: prioritize low inventory (scarcest prime seats: 1-3 seats available)
-    candidateAlerts.sort((a, b) => a.primeAvailable - b.primeAvailable);
+        // Parse watcher record
+        let watcherInfo: { alertId?: string; topic?: string; userId?: string } = {};
+        try {
+          watcherInfo = JSON.parse(watchersMap[seatKey]);
+        } catch {
+          watcherInfo = {};
+        }
 
-    // Take top 2 most urgent candidates per poll cycle
-    const alertsToDispatch = candidateAlerts.slice(0, 2);
+        const targetTopic = watcherInfo.topic || process.env.NTFY_TOPIC || 'prime-seat-tysons-vishnu';
+        const alertCooldownKey = `${st.id}-${seatKey}-${targetTopic}`;
+        const lastSent = dispatchCooldownMap.get(alertCooldownKey);
 
-    for (const { st, movieTitle, layout, primeAvailable } of alertsToDispatch) {
-      const alertKey = `${st.id}-prime-alert`;
-      dispatchCooldownMap.set(alertKey, now.getTime());
+        if (lastSent && now.getTime() - lastSent < COOLDOWN_MS) {
+          // Already notified within cooldown
+          continue;
+        }
 
-      try {
-        const ntfyRes = await fetch('https://ntfy.sh', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            topic,
-            title: `⚡ PRIME SEAT DROP: ${movieTitle}`,
-            message: `${primeAvailable} prime seat(s) just opened in ${layout.name} (${st.time})! Tap to book before it's gone.`,
-            priority: 5, // urgent (bypasses DND, triggers Apple Watch wrist tap)
-            tags: ['cinema', 'zap', 'ticket'],
-            click: st.checkoutUrl,
-            actions: [
-              {
-                action: 'view',
-                label: '🎟 Open AMC Checkout ↗',
-                url: st.checkoutUrl,
-              },
-            ],
-          }),
-        });
+        dispatchCooldownMap.set(alertCooldownKey, now.getTime());
 
-        const ntfyData = await ntfyRes.json().catch(() => ({}));
-        dispatches.push({
-          movieTitle,
-          showtime: st.time,
-          auditorium: layout.name,
-          primeAvailable,
-          ntfyId: ntfyData?.id,
-        });
-      } catch (err) {
-        console.error('Failed to dispatch alert to ntfy:', err);
+        // Update alert record status in Redis to DROPPED
+        if (watcherInfo.alertId) {
+          try {
+            const alertRaw = await redisGet(`prime-seat:alert:${watcherInfo.alertId}`);
+            if (alertRaw) {
+              const parsedAlert = JSON.parse(alertRaw);
+              parsedAlert.status = 'DROPPED';
+              parsedAlert.triggeredAt = now.toISOString();
+              await redisSet(`prime-seat:alert:${watcherInfo.alertId}`, JSON.stringify(parsedAlert));
+            }
+          } catch {}
+        }
+
+        // Dispatch targeted push notification to the user's specific topic
+        try {
+          const checkoutUrl = st.checkoutUrl || `https://www.amctheatres.com/showtimes/${st.id}/seats`;
+          const ntfyRes = await fetch('https://ntfy.sh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              topic: targetTopic,
+              title: `⚡ WATCHLIST SEAT OPENED: Row ${seatKey}`,
+              message: `Your watched seat ${seatKey} just opened for ${movieTitle} (${st.time}) in ${layout.name}! Tap to claim now.`,
+              priority: 5,
+              tags: ['cinema', 'tada', 'ticket'],
+              click: checkoutUrl,
+              actions: [
+                {
+                  action: 'view',
+                  label: '🎟 Open AMC Checkout ↗',
+                  url: checkoutUrl,
+                },
+              ],
+            }),
+          });
+
+          const ntfyData = await ntfyRes.json().catch(() => ({}));
+          dispatches.push({
+            movieTitle,
+            showtime: st.time,
+            auditorium: layout.name,
+            seatKey,
+            topic: targetTopic,
+            ntfyId: ntfyData?.id,
+          });
+        } catch (err) {
+          console.error(`Failed to dispatch alert for ${seatKey} to ${targetTopic}:`, err);
+        }
       }
     }
 
@@ -166,6 +215,7 @@ async function handlePoll(request: Request): Promise<NextResponse> {
       source,
       scannedShowtimes,
       plfShowtimesFound: plfShowtimes,
+      activeWatchersFound,
       dispatches,
     };
 
