@@ -120,7 +120,7 @@ class LiveRedisDaemon:
         self._http_client = httpx.AsyncClient(timeout=10.0)
 
     def get_watched_showtimes(self) -> List[str]:
-        """Discovers showtimes that currently have active user watchers in Redis."""
+        """Discovers showtimes that currently have active or auto-rearmable alerts in Redis."""
         watched: List[str] = []
         if self._redis_client:
             try:
@@ -143,6 +143,34 @@ class LiveRedisDaemon:
                             try:
                                 items = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
                                 if isinstance(items, list) and len(items) > 0:
+                                    watched.append(sid)
+                            except Exception:
+                                pass
+
+                # Also keep monitoring showtimes with saved DROPPED alerts so they can auto-rearm if re-booked
+                alert_keys = self._redis_client.keys("prime-seat:alert:*")
+                if alert_keys:
+                    # Only fetch alert records whose showtimeId isn't already in watched
+                    keys_to_check = []
+                    for ak in alert_keys:
+                        ak_str = ak.decode() if isinstance(ak, bytes) else str(ak)
+                        parts = ak_str.split("_")
+                        # Standard format: prime-seat:alert:alert_<userId>_<showtimeId>_<seatKey>
+                        # If showtimeId segment is already watched, skip extra fetch
+                        if any(p.isdigit() and p in watched for p in parts):
+                            continue
+                        keys_to_check.append(ak_str)
+
+                    if keys_to_check:
+                        vals = self._redis_client.mget(keys_to_check)
+                        for raw in vals:
+                            if not raw:
+                                continue
+                            try:
+                                alert_data = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                                sid = str(alert_data.get("showtimeId", ""))
+                                status = alert_data.get("status", "ARMED")
+                                if sid.isdigit() and status in ("ARMED", "DROPPED") and sid not in watched:
                                     watched.append(sid)
                             except Exception:
                                 pass
@@ -445,6 +473,9 @@ class LiveRedisDaemon:
                     # Only notify users who have active watchers registered for these specific seats
                     await self.trigger_seat_alerts(showtime_id, sorted(dropped_seats), movie_title, url)
 
+            # Auto-rearm any DROPPED alerts whose seats have been re-booked (back to OCCUPIED)
+            await self.rearm_occupied_alerts(showtime_id, current_occupied_set)
+
             self.previous_occupied[showtime_id] = current_occupied_set
 
             # Auditorium naming:
@@ -688,6 +719,82 @@ class LiveRedisDaemon:
                             logger.info("✓ Disarmed watcher in Redis for seat %s in showtime %s", cand, showtime_id)
                 except Exception as exc:
                     logger.warning("Error checking watchers for seat %s: %s", cand, exc)
+
+    async def rearm_occupied_alerts(self, showtime_id: str, current_occupied_set: Set[str]) -> None:
+        """Auto-rearms any DROPPED alerts whose seat has become OCCUPIED again (re-booked by another patron)."""
+        if not self._redis_client or not current_occupied_set:
+            return
+
+        try:
+            alert_keys = self._redis_client.keys("prime-seat:alert:*")
+            if not alert_keys:
+                return
+
+            key_strs = [ak.decode() if isinstance(ak, bytes) else str(ak) for ak in alert_keys]
+            vals = self._redis_client.mget(key_strs)
+
+            for ak_str, raw in zip(key_strs, vals):
+                if not raw:
+                    continue
+                try:
+                    alert_data = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                except Exception:
+                    continue
+
+                if str(alert_data.get("showtimeId", "")) != str(showtime_id):
+                    continue
+                if alert_data.get("status") != "DROPPED":
+                    continue
+
+                raw_seat_key = alert_data.get("seatKey") or f"{alert_data.get('row', '')}{alert_data.get('seatNumber', '')}"
+                clean_seat_key = str(raw_seat_key).replace("-", "").strip()
+                if not clean_seat_key:
+                    continue
+
+                dashed_key = f"{clean_seat_key[0]}-{clean_seat_key[1:]}" if len(clean_seat_key) >= 2 else clean_seat_key
+                if clean_seat_key not in current_occupied_set and dashed_key not in current_occupied_set:
+                    continue
+
+                alert_id = alert_data.get("id") or ak_str.replace("prime-seat:alert:", "", 1)
+
+                # 1. Flip alert status back to ARMED in Redis
+                alert_data["status"] = "ARMED"
+                alert_data.pop("triggeredAt", None)
+                self._redis_client.set(ak_str, json.dumps(alert_data))
+
+                # 2. Re-register per-seat watcher list
+                watcher_list_key = f"prime-seat:watchers:{showtime_id}:{clean_seat_key}"
+                watchers_raw = self._redis_client.get(watcher_list_key)
+                watchers: List[str] = []
+                if watchers_raw:
+                    try:
+                        parsed_w = json.loads(watchers_raw.decode() if isinstance(watchers_raw, bytes) else watchers_raw)
+                        if isinstance(parsed_w, list):
+                            watchers = parsed_w
+                    except Exception:
+                        watchers = []
+                if alert_id not in watchers:
+                    watchers.append(alert_id)
+                self._redis_client.set(watcher_list_key, json.dumps(watchers))
+
+                # 3. Re-register hash entry for /api/alerts & /api/cron/poll
+                self._redis_client.hset(
+                    f"prime-seat:watchers:{showtime_id}",
+                    clean_seat_key,
+                    json.dumps({
+                        "alertId": alert_id,
+                        "topic": alert_data.get("topic") or self.ntfy_topic,
+                        "userId": alert_data.get("userId", ""),
+                    }),
+                )
+
+                logger.info(
+                    "🔄 Auto-rearmed alert '%s' in Redis — seat %s is OCCUPIED again",
+                    alert_id,
+                    clean_seat_key,
+                )
+        except Exception as exc:
+            logger.warning("Error during auto-rearm check for showtime %s: %s", showtime_id, exc)
 
     async def shutdown(self) -> None:
         """Cleanly closes browser session and HTTP clients."""
