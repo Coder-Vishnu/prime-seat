@@ -1,7 +1,7 @@
 ﻿# scripts/start_live_daemon.ps1
 # Starts the PrimeSeat Autonomous Real-Time AMC Seat Scraping Daemon
 param (
-    [int]$Interval = 45,
+    [int]$Interval = 0,
     [string]$RedisUrl = "",
     [string]$RedisToken = "",
     [string]$Topic = "prime-seat-tysons-vishnu"
@@ -20,11 +20,16 @@ if (-not (Test-Path $PythonExe)) {
 Write-Host "==========================================================" -ForegroundColor Cyan
 Write-Host "⚡ STARTING PRIMESEAT LIVE AMC SEAT SCRAPER DAEMON" -ForegroundColor Green
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "Target: AMC Tysons Corner 16 Priority Showtimes" -ForegroundColor Gray
-Write-Host "Poll Interval: $Interval seconds" -ForegroundColor Gray
+Write-Host "Target: Active Redis Alerts Only (Adaptive Anti-429 Pacing)" -ForegroundColor Gray
+$IntervalText = if ($Interval -gt 0) { "$Interval seconds" } else { "Adaptive (90s-300s daytime / 600s overnight)" }
+Write-Host "Poll Interval: $IntervalText" -ForegroundColor Gray
 Write-Host "Mobile Alert Channel: https://ntfy.sh/$Topic" -ForegroundColor Yellow
 Write-Host "Press Ctrl+C at any time to stop the daemon.`n" -ForegroundColor DarkGray
 
 $DaemonScript = Join-Path $RepoRoot "apps\api\src\scraper\live_redis_daemon.py"
+$DaemonArgs = @($DaemonScript, "--redis-url", $RedisUrl, "--redis-token", $RedisToken, "--topic", $Topic)
+if ($Interval -gt 0) {
+    $DaemonArgs += @("--interval", $Interval)
+}
 
-& $PythonExe $DaemonScript --interval $Interval --redis-url $RedisUrl --redis-token $RedisToken --topic $Topic
+& $PythonExe @DaemonArgs

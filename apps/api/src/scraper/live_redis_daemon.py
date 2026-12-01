@@ -12,12 +12,14 @@ import asyncio
 import json
 import logging
 import os
+import random
 import re
 import signal
 import sys
-from datetime import datetime, timezone
+import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import httpx
 import redis
@@ -72,11 +74,15 @@ def load_env_local() -> Dict[str, str]:
 
 
 class LiveRedisDaemon:
+    COOLDOWN_TIERS_SEC = (900, 1800, 3600)  # 15m -> 30m -> 60m per-showtime 429 backoff
+    MIN_INTER_SHOWTIME_DELAY_SEC = 10.0
+    MAX_INTER_SHOWTIME_DELAY_SEC = 18.0
+
     def __init__(
         self,
         redis_url: Optional[str] = None,
         redis_token: Optional[str] = None,
-        poll_interval: int = 45,
+        poll_interval: Optional[int] = None,
         ntfy_topic: str = "prime-seat-tysons-vishnu",
         target_showtimes: Optional[List[str]] = None,
         cdp_url: Optional[str] = None,
@@ -101,9 +107,11 @@ class LiveRedisDaemon:
             or env.get("KV_REST_API_TOKEN")
             or ""
         )
-        self.poll_interval = poll_interval
+        self.adaptive_mode = poll_interval is None
+        self.poll_interval = int(poll_interval) if poll_interval is not None else 300
         self.ntfy_topic = ntfy_topic or env.get("NTFY_TOPIC", "prime-seat-tysons-vishnu")
-        self.target_showtimes = target_showtimes or self.load_priority_showtimes()
+        # Strictly monitor only explicitly requested showtimes (if passed via CLI) + active Redis alerts
+        self.target_showtimes = list(target_showtimes) if target_showtimes else []
 
         self._redis_client: Optional[redis.Redis] = None
         if self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://"):
@@ -114,62 +122,111 @@ class LiveRedisDaemon:
                 logger.warning("Could not initialize native Redis client: %s", e)
 
         self.previous_occupied: Dict[str, Set[str]] = {}
+        self.showtime_cooldowns: Dict[str, float] = {}
+        self.consecutive_failures: Dict[str, int] = {}
         self.is_running = False
         self._session: Optional[StealthBrowserSession] = None
         self._http_client = httpx.AsyncClient(timeout=10.0)
 
-    def load_priority_showtimes(self) -> List[str]:
-        """Dynamically discovers active showtimes from tysons_schedule_db.json.
-        Prioritizes:
-        1. Today's and tomorrow's high-demand Dolby Cinema and IMAX Laser screenings.
-        2. High-demand tentpole showtimes (Avengers: Doomsday, Dune: Part Three, Hunger Games).
-        3. Standard screenings.
-        """
-        discovered = set()
-        
-        # Base tentpole anchors (always tracked)
-        anchors = [
-            "148588844",  # Behemoth Dec 4 3:15 PM Auditorium 9 Dolby Cinema
-            "148737909",  # Elsinore Dec 2 4:20 PM Auditorium 4
-            "148208230",  # Hunger Games Nov 30 6:40 PM Dolby Cinema
-            "148604265",  # Focker In-Law Standard Digital
-            "146117952",  # Dune: Part Three Dec 18 8:25 AM IMAX
-            "145280219",  # Avengers: Doomsday Dolby Cinema
-        ]
+    def cooldown_remaining(self, showtime_id: str) -> int:
+        """Returns remaining 429/WAF cooldown seconds for a showtime, or 0 if clear."""
+        deadline = self.showtime_cooldowns.get(showtime_id)
+        if deadline is None:
+            return 0
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            self.showtime_cooldowns.pop(showtime_id, None)
+            return 0
+        return int(round(remaining))
 
-        if SCHEDULE_DB_PATH.exists():
+    def record_rate_limit(self, showtime_id: str, retry_after_sec: Optional[int] = None) -> int:
+        """Applies exponential per-showtime cooldown backoff on 429/WAF block."""
+        failures = self.consecutive_failures.get(showtime_id, 0) + 1
+        self.consecutive_failures[showtime_id] = failures
+        tier_idx = min(failures - 1, len(self.COOLDOWN_TIERS_SEC) - 1)
+        base_wait = self.COOLDOWN_TIERS_SEC[tier_idx]
+        if retry_after_sec is not None and retry_after_sec > 0:
+            base_wait = max(base_wait, min(int(retry_after_sec), 3600))
+        jitter = random.uniform(5.0, 25.0)
+        total_wait = base_wait + jitter
+        self.showtime_cooldowns[showtime_id] = time.monotonic() + total_wait
+        return int(round(total_wait))
+
+    def record_success(self, showtime_id: str) -> None:
+        """Resets per-showtime backoff state after a healthy seatmap harvest."""
+        self.consecutive_failures.pop(showtime_id, None)
+        self.showtime_cooldowns.pop(showtime_id, None)
+
+    @staticmethod
+    def _parse_retry_after(header_val: Optional[str]) -> Optional[int]:
+        """Parses numeric HTTP Retry-After header value into seconds."""
+        if not header_val:
+            return None
+        val = header_val.strip()
+        if val.isdigit():
+            return int(val)
+        return None
+
+    @staticmethod
+    def _hours_until_showtime(showtime_id: str) -> Optional[float]:
+        """Returns approximate hours until showtime based on local schedule metadata."""
+        meta = find_showtime_meta(showtime_id)
+        if not meta:
+            return None
+        date_str = str(meta.get("date", "")).strip()
+        time_str = str(meta.get("time", "")).strip()
+        if not date_str or not time_str:
+            return None
+        for fmt in ("%Y-%m-%d %I:%M %p", "%Y-%m-%d %I:%M%p", "%Y-%m-%d %H:%M"):
             try:
-                with open(SCHEDULE_DB_PATH, "r", encoding="utf-8") as f:
-                    db = json.load(f)
-                dates_dict = db.get("dates", {})
-                
-                # Check today, tomorrow, and opening dates
-                now_utc = datetime.now(timezone.utc)
-                date_keys = [
-                    now_utc.strftime("%Y-%m-%d"),
-                    "2026-11-30",
-                    "2026-12-01",
-                    "2026-12-02",
-                    "2026-12-03",
-                    "2026-12-04",
-                    "2026-12-18",
-                ]
+                show_dt = datetime.strptime(f"{date_str} {time_str}", fmt)
+                return (show_dt - datetime.now()).total_seconds() / 3600.0
+            except ValueError:
+                continue
+        return None
 
-                for d in date_keys:
-                    for s in dates_dict.get(d, []):
-                        fmt = s.get("format", "")
-                        sid = str(s.get("id", ""))
-                        if sid and sid.isdigit() and (fmt in ["DOLBY_CINEMA", "IMAX_LASER", "PRIME"]):
-                            discovered.add(sid)
-            except Exception as e:
-                logger.warning("Could not parse schedule DB: %s", e)
+    @staticmethod
+    def _current_local_hour() -> int:
+        """Returns current local hour (0-23) for quiet-hours pacing."""
+        return datetime.now().hour
 
-        # Ensure anchors are always first, then top discovered showtimes
-        additional = [s for s in sorted(list(discovered)) if s not in anchors][:15]
-        return anchors + additional
+    def compute_cycle_sleep_seconds(self, active_showtime_ids: List[str]) -> int:
+        """Computes adaptive jittered sleep duration between cycles based on alert count, horizon & time of day."""
+        if not active_showtime_ids:
+            return 30
+
+        if not self.adaptive_mode:
+            base = float(self.poll_interval)
+        else:
+            hours_list = [h for h in (self._hours_until_showtime(sid) for sid in active_showtime_ids) if h is not None]
+            min_hours = min(hours_list) if hours_list else None
+            if min_hours is not None and min_hours <= 3.0:
+                base = 90.0
+            elif min_hours is not None and min_hours <= 24.0:
+                base = 120.0
+            elif min_hours is not None and min_hours <= 72.0:
+                base = 180.0
+            else:
+                base = 300.0
+
+            # Let IP rate-limit bucket drain completely during overnight low-cancellation hours (2 AM - 7 AM)
+            local_hour = self._current_local_hour()
+            if 2 <= local_hour < 7 and (min_hours is None or min_hours > 6.0):
+                base = max(base, 600.0)
+
+            # Spread traffic cleanly when monitoring 2-3 showtimes simultaneously
+            extra_showtimes = max(0, len(active_showtime_ids) - 1)
+            base += extra_showtimes * 30.0
+
+        jitter_factor = random.uniform(0.85, 1.15)
+        return max(30, int(round(base * jitter_factor)))
+
+    def compute_inter_showtime_delay(self) -> float:
+        """Returns randomized human-like delay (10-18s) between consecutive showtimes in a cycle."""
+        return round(random.uniform(self.MIN_INTER_SHOWTIME_DELAY_SEC, self.MAX_INTER_SHOWTIME_DELAY_SEC), 2)
 
     def get_watched_showtimes(self) -> List[str]:
-        """Discovers showtimes that currently have active user watchers in Redis."""
+        """Discovers showtimes that currently have active or auto-rearmable alerts in Redis."""
         watched: List[str] = []
         if self._redis_client:
             try:
@@ -177,9 +234,52 @@ class LiveRedisDaemon:
                 for k in keys:
                     k_str = k.decode() if isinstance(k, bytes) else str(k)
                     parts = k_str.split(":")
-                    if len(parts) >= 3 and parts[2].isdigit():
-                        if parts[2] not in watched:
-                            watched.append(parts[2])
+                    if len(parts) < 3 or not parts[2].isdigit():
+                        continue
+                    sid = parts[2]
+                    if sid in watched:
+                        continue
+                    # Confirm key actually has at least 1 active watcher
+                    if len(parts) == 3:
+                        if self._redis_client.hlen(k_str) > 0:
+                            watched.append(sid)
+                    else:
+                        raw = self._redis_client.get(k_str)
+                        if raw:
+                            try:
+                                items = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                                if isinstance(items, list) and len(items) > 0:
+                                    watched.append(sid)
+                            except Exception:
+                                pass
+
+                # Also keep monitoring showtimes with saved DROPPED alerts so they can auto-rearm if re-booked
+                alert_keys = self._redis_client.keys("prime-seat:alert:*")
+                if alert_keys:
+                    # Only fetch alert records whose showtimeId isn't already in watched
+                    keys_to_check = []
+                    for ak in alert_keys:
+                        ak_str = ak.decode() if isinstance(ak, bytes) else str(ak)
+                        parts = ak_str.split("_")
+                        # Standard format: prime-seat:alert:alert_<userId>_<showtimeId>_<seatKey>
+                        # If showtimeId segment is already watched, skip extra fetch
+                        if any(p.isdigit() and p in watched for p in parts):
+                            continue
+                        keys_to_check.append(ak_str)
+
+                    if keys_to_check:
+                        vals = self._redis_client.mget(keys_to_check)
+                        for raw in vals:
+                            if not raw:
+                                continue
+                            try:
+                                alert_data = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                                sid = str(alert_data.get("showtimeId", ""))
+                                status = alert_data.get("status", "ARMED")
+                                if sid.isdigit() and status in ("ARMED", "DROPPED") and sid not in watched:
+                                    watched.append(sid)
+                            except Exception:
+                                pass
             except Exception:
                 pass
         return watched
@@ -201,11 +301,21 @@ class LiveRedisDaemon:
     async def start(self) -> None:
         """Starts the autonomous daemon loop."""
         self.is_running = True
+        monitored_label = (
+            ", ".join(self.target_showtimes)
+            if self.target_showtimes
+            else "Active Redis Watchers Only (no background showtimes)"
+        )
+        interval_label = (
+            "Adaptive (90s-300s daytime / 600s overnight + jitter, anti-429)"
+            if self.adaptive_mode
+            else f"{self.poll_interval} seconds (±15% jitter)"
+        )
         logger.info("=" * 65)
         logger.info("⚡ PRIMESEAT LIVE SCRAPING & REDIS SYNC DAEMON STARTED")
         logger.info("=" * 65)
-        logger.info("Monitored Showtimes : %s", ", ".join(self.target_showtimes))
-        logger.info("Poll Interval       : %d seconds", self.poll_interval)
+        logger.info("Monitored Showtimes : %s", monitored_label)
+        logger.info("Poll Interval       : %s", interval_label)
         logger.info("Upstash Redis Bridge: %s", self.redis_url or "Not configured (Local dual-write active)")
         logger.info("Mobile Push Channel : https://ntfy.sh/%s", self.ntfy_topic)
         logger.info("=" * 65)
@@ -223,61 +333,90 @@ class LiveRedisDaemon:
             while self.is_running:
                 iteration += 1
                 logger.info("\n--- [Cycle #%d] Starting live AMC telemetry harvest ---", iteration)
-                
-                # 1. Process any urgent on-demand user requests
+
+                # 1. Process any urgent on-demand UI view requests once (do NOT keep scraping unless user sets an alert)
                 urgent = self.check_on_demand_queue()
                 if urgent:
-                    logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST: Showtime %s", urgent)
-                    try:
-                        await self.sync_single_showtime(urgent)
-                        if urgent not in self.target_showtimes:
-                            self.target_showtimes.append(urgent)
-                    except Exception as exc:
-                        logger.error("Error on on-demand showtime %s: %s", urgent, exc)
+                    rem = self.cooldown_remaining(urgent)
+                    if rem > 0:
+                        logger.info("⏸ Skipping on-demand showtime %s — 429/WAF cooldown active (%ds remaining)", urgent, rem)
+                    else:
+                        logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST: Showtime %s", urgent)
+                        try:
+                            await self.sync_single_showtime(urgent)
+                        except Exception as exc:
+                            logger.error("Error on on-demand showtime %s: %s", urgent, exc)
 
-                # 2. Process active showtime roster (actively watched showtimes prioritized first)
+                # 2. Build roster strictly from active armed/dropped alerts in Redis + any explicit CLI --showtimes
                 watched = self.get_watched_showtimes()
                 cycle_roster = list(watched)
                 for sid in self.target_showtimes:
                     if sid not in cycle_roster:
                         cycle_roster.append(sid)
 
-                for showtime_id in cycle_roster:
+                # Prune stale occupancy baselines for showtimes no longer monitored
+                stale_sids = [sid for sid in list(self.previous_occupied.keys()) if sid not in cycle_roster]
+                for sid in stale_sids:
+                    del self.previous_occupied[sid]
+
+                if not cycle_roster:
+                    logger.info("No active alerts set in Redis — skipping AMC scrape this cycle.")
+
+                scraped_in_cycle = 0
+                for idx, showtime_id in enumerate(cycle_roster):
                     if not self.is_running:
                         break
+                    rem = self.cooldown_remaining(showtime_id)
+                    if rem > 0:
+                        logger.info("⏸ Skipping showtime %s — 429/WAF cooldown active (%ds remaining)", showtime_id, rem)
+                        continue
+
+                    if scraped_in_cycle > 0:
+                        delay = self.compute_inter_showtime_delay()
+                        logger.info("⏳ Spacing next showtime request by %.1fs...", delay)
+                        await asyncio.sleep(delay)
+
                     try:
                         await self.sync_single_showtime(showtime_id)
+                        scraped_in_cycle += 1
                     except Exception as exc:
                         logger.error("Error harvesting showtime %s: %s", showtime_id, exc)
 
-                    # Check queue between showtimes
+                    # Check urgent queue between showtimes
                     urgent = self.check_on_demand_queue()
-                    if urgent and urgent not in self.target_showtimes:
-                        try:
-                            await self.sync_single_showtime(urgent)
-                            self.target_showtimes.append(urgent)
-                        except Exception as exc:
-                            logger.error("Error on on-demand showtime %s: %s", urgent, exc)
+                    if urgent:
+                        rem_u = self.cooldown_remaining(urgent)
+                        if rem_u > 0:
+                            logger.info("⏸ Skipping on-demand showtime %s — cooldown active (%ds remaining)", urgent, rem_u)
+                        else:
+                            await asyncio.sleep(self.compute_inter_showtime_delay())
+                            try:
+                                await self.sync_single_showtime(urgent)
+                            except Exception as exc:
+                                logger.error("Error on on-demand showtime %s: %s", urgent, exc)
 
-                    # Polite human pacing between showtime requests
-                    await asyncio.sleep(2.0)
+                sleep_secs = self.compute_cycle_sleep_seconds(cycle_roster)
+                heartbeat_ttl = max(300, sleep_secs + 120)
 
                 # Send daemon heartbeat
-                await self.publish_heartbeat()
+                await self.publish_heartbeat(ttl_seconds=heartbeat_ttl, interval_seconds=sleep_secs)
 
-                logger.info("--- [Cycle #%d complete] Sleeping for %ds ---", iteration, self.poll_interval)
-                for _ in range(self.poll_interval):
+                logger.info("--- [Cycle #%d complete] Sleeping for %ds ---", iteration, sleep_secs)
+                for _ in range(sleep_secs):
                     if not self.is_running:
                         break
-                    # Poll queue during sleep so user requests don't wait for cycle to end
+                    # Poll queue during sleep so UI seatmap opens don't wait for cycle to end
                     urgent = self.check_on_demand_queue()
-                    if urgent and urgent not in self.target_showtimes:
-                        logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST DURING SLEEP: Showtime %s", urgent)
-                        try:
-                            await self.sync_single_showtime(urgent)
-                            self.target_showtimes.append(urgent)
-                        except Exception as exc:
-                            logger.error("Error on on-demand showtime %s: %s", urgent, exc)
+                    if urgent:
+                        rem_u = self.cooldown_remaining(urgent)
+                        if rem_u > 0:
+                            logger.info("⏸ Skipping on-demand showtime %s during sleep — cooldown active (%ds remaining)", urgent, rem_u)
+                        else:
+                            logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST DURING SLEEP: Showtime %s", urgent)
+                            try:
+                                await self.sync_single_showtime(urgent)
+                            except Exception as exc:
+                                logger.error("Error on on-demand showtime %s: %s", urgent, exc)
                     await asyncio.sleep(1.0)
 
         finally:
@@ -289,10 +428,50 @@ class LiveRedisDaemon:
         logger.info("Inspecting live AMC seatmap: %s", url)
 
         page = await self._session.new_page()
+        had_error = False
         try:
-            await page.goto(url, wait_until="domcontentloaded", timeout=30000)
-            # Wait for client-side seat map rendering
-            await asyncio.sleep(4.5)
+            resp = await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+
+            # Fail closed immediately on HTTP rate limits or server/WAF blocks
+            if resp is not None and resp.status in (429, 403, 503):
+                retry_after = None
+                try:
+                    retry_after = self._parse_retry_after(resp.headers.get("retry-after"))
+                except Exception:
+                    pass
+                wait_s = self.record_rate_limit(showtime_id, retry_after_sec=retry_after)
+                logger.warning(
+                    "⚠ AMC HTTP %s on showtime %s — fail-closed cooldown for %ds (~%dm)",
+                    resp.status,
+                    showtime_id,
+                    wait_s,
+                    max(1, round(wait_s / 60)),
+                )
+                had_error = True
+                return
+
+            is_waf, waf_reason = await self._session.detect_waf_challenge(page)
+            if is_waf:
+                wait_s = self.record_rate_limit(showtime_id)
+                logger.warning(
+                    "⚠ Cloudflare/WAF gate on showtime %s (%s) — fail-closed cooldown for %ds (~%dm)",
+                    showtime_id,
+                    waf_reason or "challenge detected",
+                    wait_s,
+                    max(1, round(wait_s / 60)),
+                )
+                had_error = True
+                return
+
+            # Wait dynamically for React seat map hydration instead of a fixed blind sleep
+            try:
+                await page.wait_for_selector(
+                    "div[aria-label='Seat Selection Map'], input[type='checkbox'][aria-label]",
+                    timeout=10000,
+                )
+                await asyncio.sleep(0.5)
+            except Exception:
+                pass
 
             harvested = await page.evaluate("""() => {
                 const map = document.querySelector("div[aria-label='Seat Selection Map']");
@@ -366,8 +545,19 @@ class LiveRedisDaemon:
             detected_aud = harvested.get("detectedAud")
 
             if not raw_inputs:
-                logger.warning("No seat nodes detected for showtime %s (AMC Cloudflare Challenge or Ticketing Closed)", showtime_id)
+                is_waf, waf_reason = await self._session.detect_waf_challenge(page)
+                wait_s = self.record_rate_limit(showtime_id)
+                logger.warning(
+                    "No seat nodes detected for showtime %s (%s) — backing off for %ds (~%dm)",
+                    showtime_id,
+                    waf_reason or "AMC Cloudflare Challenge or Ticketing Closed",
+                    wait_s,
+                    max(1, round(wait_s / 60)),
+                )
+                had_error = True
                 return
+
+            self.record_success(showtime_id)
 
             st_meta = find_showtime_meta(showtime_id)
             if not movie_title or movie_title.lower() in ["select seats", "amc presentation", "showtime information"]:
@@ -470,6 +660,9 @@ class LiveRedisDaemon:
                     # Only notify users who have active watchers registered for these specific seats
                     await self.trigger_seat_alerts(showtime_id, sorted(dropped_seats), movie_title, url)
 
+            # Auto-rearm any DROPPED alerts whose seats have been re-booked (back to OCCUPIED)
+            await self.rearm_occupied_alerts(showtime_id, current_occupied_set)
+
             self.previous_occupied[showtime_id] = current_occupied_set
 
             # Auditorium naming:
@@ -522,9 +715,15 @@ class LiveRedisDaemon:
             # 2. Local Dual-Write to live_seat_snapshots.json
             self.update_local_snapshot(showtime_id, payload)
 
+        except Exception:
+            had_error = True
+            raise
         finally:
             try:
-                await page.close()
+                pages = page.context.pages if page.context else []
+                # Keep sole tab warm across healthy cycles to reduce tab-churn & cold challenge triggers
+                if had_error or len(pages) > 1:
+                    await page.close()
             except Exception:
                 pass
 
@@ -559,14 +758,19 @@ class LiveRedisDaemon:
             except Exception as exc:
                 logger.error("Failed to publish to Upstash Redis: %s", exc)
 
-    async def publish_heartbeat(self) -> None:
+    async def publish_heartbeat(self, ttl_seconds: int = 360, interval_seconds: Optional[int] = None) -> None:
         """Publishes daemon heartbeat to Redis so frontend shows active status."""
         now_iso = datetime.now(timezone.utc).isoformat()
-        body = json.dumps({"status": "ONLINE", "timestamp": now_iso, "interval": self.poll_interval})
+        body = json.dumps({
+            "status": "ONLINE",
+            "timestamp": now_iso,
+            "interval": interval_seconds if interval_seconds is not None else self.poll_interval,
+            "adaptive": self.adaptive_mode,
+        })
 
         if self._redis_client:
             try:
-                self._redis_client.set("prime-seat:meta:daemon_heartbeat", body, ex=180)
+                self._redis_client.set("prime-seat:meta:daemon_heartbeat", body, ex=ttl_seconds)
             except Exception:
                 pass
         elif self.redis_url.startswith("http") and self.redis_token:
@@ -574,7 +778,7 @@ class LiveRedisDaemon:
                 url = f"{self.redis_url}/set/prime-seat:meta:daemon_heartbeat"
                 headers = {"Authorization": f"Bearer {self.redis_token}"}
                 await self._http_client.post(
-                    f"{url}?ex=180",
+                    f"{url}?ex={ttl_seconds}",
                     headers=headers,
                     content=body,
                 )
@@ -714,6 +918,82 @@ class LiveRedisDaemon:
                 except Exception as exc:
                     logger.warning("Error checking watchers for seat %s: %s", cand, exc)
 
+    async def rearm_occupied_alerts(self, showtime_id: str, current_occupied_set: Set[str]) -> None:
+        """Auto-rearms any DROPPED alerts whose seat has become OCCUPIED again (re-booked by another patron)."""
+        if not self._redis_client or not current_occupied_set:
+            return
+
+        try:
+            alert_keys = self._redis_client.keys("prime-seat:alert:*")
+            if not alert_keys:
+                return
+
+            key_strs = [ak.decode() if isinstance(ak, bytes) else str(ak) for ak in alert_keys]
+            vals = self._redis_client.mget(key_strs)
+
+            for ak_str, raw in zip(key_strs, vals):
+                if not raw:
+                    continue
+                try:
+                    alert_data = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                except Exception:
+                    continue
+
+                if str(alert_data.get("showtimeId", "")) != str(showtime_id):
+                    continue
+                if alert_data.get("status") != "DROPPED":
+                    continue
+
+                raw_seat_key = alert_data.get("seatKey") or f"{alert_data.get('row', '')}{alert_data.get('seatNumber', '')}"
+                clean_seat_key = str(raw_seat_key).replace("-", "").strip()
+                if not clean_seat_key:
+                    continue
+
+                dashed_key = f"{clean_seat_key[0]}-{clean_seat_key[1:]}" if len(clean_seat_key) >= 2 else clean_seat_key
+                if clean_seat_key not in current_occupied_set and dashed_key not in current_occupied_set:
+                    continue
+
+                alert_id = alert_data.get("id") or ak_str.replace("prime-seat:alert:", "", 1)
+
+                # 1. Flip alert status back to ARMED in Redis
+                alert_data["status"] = "ARMED"
+                alert_data.pop("triggeredAt", None)
+                self._redis_client.set(ak_str, json.dumps(alert_data))
+
+                # 2. Re-register per-seat watcher list
+                watcher_list_key = f"prime-seat:watchers:{showtime_id}:{clean_seat_key}"
+                watchers_raw = self._redis_client.get(watcher_list_key)
+                watchers: List[str] = []
+                if watchers_raw:
+                    try:
+                        parsed_w = json.loads(watchers_raw.decode() if isinstance(watchers_raw, bytes) else watchers_raw)
+                        if isinstance(parsed_w, list):
+                            watchers = parsed_w
+                    except Exception:
+                        watchers = []
+                if alert_id not in watchers:
+                    watchers.append(alert_id)
+                self._redis_client.set(watcher_list_key, json.dumps(watchers))
+
+                # 3. Re-register hash entry for /api/alerts & /api/cron/poll
+                self._redis_client.hset(
+                    f"prime-seat:watchers:{showtime_id}",
+                    clean_seat_key,
+                    json.dumps({
+                        "alertId": alert_id,
+                        "topic": alert_data.get("topic") or self.ntfy_topic,
+                        "userId": alert_data.get("userId", ""),
+                    }),
+                )
+
+                logger.info(
+                    "🔄 Auto-rearmed alert '%s' in Redis — seat %s is OCCUPIED again",
+                    alert_id,
+                    clean_seat_key,
+                )
+        except Exception as exc:
+            logger.warning("Error during auto-rearm check for showtime %s: %s", showtime_id, exc)
+
     async def shutdown(self) -> None:
         """Cleanly closes browser session and HTTP clients."""
         logger.info("Shutting down live scraping daemon...")
@@ -727,7 +1007,12 @@ class LiveRedisDaemon:
 
 def main():
     parser = argparse.ArgumentParser(description="PrimeSeat Autonomous Live Scraping Daemon")
-    parser.add_argument("--interval", type=int, default=45, help="Poll interval in seconds (default: 45)")
+    parser.add_argument(
+        "--interval",
+        type=int,
+        default=None,
+        help="Base poll interval in seconds (default: adaptive 90-300s daytime / 600s overnight)",
+    )
     parser.add_argument("--redis-url", type=str, default="", help="Upstash Redis REST URL")
     parser.add_argument("--redis-token", type=str, default="", help="Upstash Redis REST Token")
     parser.add_argument("--topic", type=str, default="prime-seat-tysons-vishnu", help="ntfy.sh push alert topic")

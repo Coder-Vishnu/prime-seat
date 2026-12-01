@@ -1,5 +1,6 @@
 // apps/web/src/app/api/alerts/route.ts
 import { NextRequest, NextResponse } from 'next/server';
+import { proxyJsonToFastApi } from '@/lib/fastapi';
 import {
   getRedisClient,
   redisGet,
@@ -47,6 +48,14 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const fastApiParams = new URLSearchParams();
+    if (userId) fastApiParams.set('userId', userId);
+    if (showtimeId) fastApiParams.set('showtimeId', showtimeId);
+    const proxied = await proxyJsonToFastApi(`/api/v1/alerts?${fastApiParams.toString()}`);
+    if (proxied) {
+      return NextResponse.json(proxied.data, { status: proxied.status });
+    }
+
     if (userId) {
       const alertIds = await redisSMembers(`prime-seat:user:${userId}:alerts`);
       const alerts: AlertRecord[] = [];
@@ -82,6 +91,14 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
+    const proxied = await proxyJsonToFastApi('/api/v1/alerts', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (proxied) {
+      return NextResponse.json(proxied.data, { status: proxied.status });
+    }
+
     const alertsToSave: AlertRecord[] = Array.isArray(body) ? body : [body];
 
     const saved: AlertRecord[] = [];
@@ -196,6 +213,14 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const body = await req.json();
+    const proxied = await proxyJsonToFastApi('/api/v1/alerts', {
+      method: 'DELETE',
+      body: JSON.stringify(body),
+    });
+    if (proxied) {
+      return NextResponse.json(proxied.data, { status: proxied.status });
+    }
+
     const { id, userId, showtimeId, row, seatNumber } = body;
 
     let alertId = id;
