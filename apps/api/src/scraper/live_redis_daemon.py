@@ -103,7 +103,8 @@ class LiveRedisDaemon:
         )
         self.poll_interval = poll_interval
         self.ntfy_topic = ntfy_topic or env.get("NTFY_TOPIC", "prime-seat-tysons-vishnu")
-        self.target_showtimes = target_showtimes or self.load_priority_showtimes()
+        # Strictly monitor only explicitly requested showtimes (if passed via CLI) + active Redis alerts
+        self.target_showtimes = list(target_showtimes) if target_showtimes else []
 
         self._redis_client: Optional[redis.Redis] = None
         if self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://"):
@@ -118,56 +119,6 @@ class LiveRedisDaemon:
         self._session: Optional[StealthBrowserSession] = None
         self._http_client = httpx.AsyncClient(timeout=10.0)
 
-    def load_priority_showtimes(self) -> List[str]:
-        """Dynamically discovers active showtimes from tysons_schedule_db.json.
-        Prioritizes:
-        1. Today's and tomorrow's high-demand Dolby Cinema and IMAX Laser screenings.
-        2. High-demand tentpole showtimes (Avengers: Doomsday, Dune: Part Three, Hunger Games).
-        3. Standard screenings.
-        """
-        discovered = set()
-        
-        # Base tentpole anchors (always tracked)
-        anchors = [
-            "148588844",  # Behemoth Dec 4 3:15 PM Auditorium 9 Dolby Cinema
-            "148737909",  # Elsinore Dec 2 4:20 PM Auditorium 4
-            "148208230",  # Hunger Games Nov 30 6:40 PM Dolby Cinema
-            "148604265",  # Focker In-Law Standard Digital
-            "146117952",  # Dune: Part Three Dec 18 8:25 AM IMAX
-            "145280219",  # Avengers: Doomsday Dolby Cinema
-        ]
-
-        if SCHEDULE_DB_PATH.exists():
-            try:
-                with open(SCHEDULE_DB_PATH, "r", encoding="utf-8") as f:
-                    db = json.load(f)
-                dates_dict = db.get("dates", {})
-                
-                # Check today, tomorrow, and opening dates
-                now_utc = datetime.now(timezone.utc)
-                date_keys = [
-                    now_utc.strftime("%Y-%m-%d"),
-                    "2026-11-30",
-                    "2026-12-01",
-                    "2026-12-02",
-                    "2026-12-03",
-                    "2026-12-04",
-                    "2026-12-18",
-                ]
-
-                for d in date_keys:
-                    for s in dates_dict.get(d, []):
-                        fmt = s.get("format", "")
-                        sid = str(s.get("id", ""))
-                        if sid and sid.isdigit() and (fmt in ["DOLBY_CINEMA", "IMAX_LASER", "PRIME"]):
-                            discovered.add(sid)
-            except Exception as e:
-                logger.warning("Could not parse schedule DB: %s", e)
-
-        # Ensure anchors are always first, then top discovered showtimes
-        additional = [s for s in sorted(list(discovered)) if s not in anchors][:15]
-        return anchors + additional
-
     def get_watched_showtimes(self) -> List[str]:
         """Discovers showtimes that currently have active user watchers in Redis."""
         watched: List[str] = []
@@ -177,9 +128,24 @@ class LiveRedisDaemon:
                 for k in keys:
                     k_str = k.decode() if isinstance(k, bytes) else str(k)
                     parts = k_str.split(":")
-                    if len(parts) >= 3 and parts[2].isdigit():
-                        if parts[2] not in watched:
-                            watched.append(parts[2])
+                    if len(parts) < 3 or not parts[2].isdigit():
+                        continue
+                    sid = parts[2]
+                    if sid in watched:
+                        continue
+                    # Confirm key actually has at least 1 active watcher
+                    if len(parts) == 3:
+                        if self._redis_client.hlen(k_str) > 0:
+                            watched.append(sid)
+                    else:
+                        raw = self._redis_client.get(k_str)
+                        if raw:
+                            try:
+                                items = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                                if isinstance(items, list) and len(items) > 0:
+                                    watched.append(sid)
+                            except Exception:
+                                pass
             except Exception:
                 pass
         return watched
@@ -201,10 +167,15 @@ class LiveRedisDaemon:
     async def start(self) -> None:
         """Starts the autonomous daemon loop."""
         self.is_running = True
+        monitored_label = (
+            ", ".join(self.target_showtimes)
+            if self.target_showtimes
+            else "Active Redis Watchers Only (no background showtimes)"
+        )
         logger.info("=" * 65)
         logger.info("⚡ PRIMESEAT LIVE SCRAPING & REDIS SYNC DAEMON STARTED")
         logger.info("=" * 65)
-        logger.info("Monitored Showtimes : %s", ", ".join(self.target_showtimes))
+        logger.info("Monitored Showtimes : %s", monitored_label)
         logger.info("Poll Interval       : %d seconds", self.poll_interval)
         logger.info("Upstash Redis Bridge: %s", self.redis_url or "Not configured (Local dual-write active)")
         logger.info("Mobile Push Channel : https://ntfy.sh/%s", self.ntfy_topic)
@@ -223,24 +194,30 @@ class LiveRedisDaemon:
             while self.is_running:
                 iteration += 1
                 logger.info("\n--- [Cycle #%d] Starting live AMC telemetry harvest ---", iteration)
-                
-                # 1. Process any urgent on-demand user requests
+
+                # 1. Process any urgent on-demand UI view requests once (do NOT keep scraping unless user sets an alert)
                 urgent = self.check_on_demand_queue()
                 if urgent:
                     logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST: Showtime %s", urgent)
                     try:
                         await self.sync_single_showtime(urgent)
-                        if urgent not in self.target_showtimes:
-                            self.target_showtimes.append(urgent)
                     except Exception as exc:
                         logger.error("Error on on-demand showtime %s: %s", urgent, exc)
 
-                # 2. Process active showtime roster (actively watched showtimes prioritized first)
+                # 2. Build roster strictly from active armed alerts in Redis + any explicit CLI --showtimes
                 watched = self.get_watched_showtimes()
                 cycle_roster = list(watched)
                 for sid in self.target_showtimes:
                     if sid not in cycle_roster:
                         cycle_roster.append(sid)
+
+                # Prune stale occupancy baselines for showtimes no longer monitored
+                stale_sids = [sid for sid in list(self.previous_occupied.keys()) if sid not in cycle_roster]
+                for sid in stale_sids:
+                    del self.previous_occupied[sid]
+
+                if not cycle_roster:
+                    logger.info("No active alerts set in Redis — skipping AMC scrape this cycle.")
 
                 for showtime_id in cycle_roster:
                     if not self.is_running:
@@ -252,10 +229,9 @@ class LiveRedisDaemon:
 
                     # Check queue between showtimes
                     urgent = self.check_on_demand_queue()
-                    if urgent and urgent not in self.target_showtimes:
+                    if urgent:
                         try:
                             await self.sync_single_showtime(urgent)
-                            self.target_showtimes.append(urgent)
                         except Exception as exc:
                             logger.error("Error on on-demand showtime %s: %s", urgent, exc)
 
@@ -269,13 +245,12 @@ class LiveRedisDaemon:
                 for _ in range(self.poll_interval):
                     if not self.is_running:
                         break
-                    # Poll queue during sleep so user requests don't wait for cycle to end
+                    # Poll queue during sleep so UI seatmap opens don't wait for cycle to end
                     urgent = self.check_on_demand_queue()
-                    if urgent and urgent not in self.target_showtimes:
+                    if urgent:
                         logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST DURING SLEEP: Showtime %s", urgent)
                         try:
                             await self.sync_single_showtime(urgent)
-                            self.target_showtimes.append(urgent)
                         except Exception as exc:
                             logger.error("Error on on-demand showtime %s: %s", urgent, exc)
                     await asyncio.sleep(1.0)
