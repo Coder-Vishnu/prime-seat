@@ -144,3 +144,71 @@ async def test_drop_disarms_then_auto_rearms_when_rebooked():
     assert daemon.send_push_to_topic.await_count == 2
     alert_second_drop = json.loads(fake_redis.get(f"prime-seat:alert:{alert_id}"))
     assert alert_second_drop["status"] == "DROPPED"
+
+
+def _make_clean_daemon(monkeypatch, poll_interval=None):
+    from scraper.live_redis_daemon import LiveRedisDaemon
+
+    monkeypatch.setattr("scraper.live_redis_daemon.load_env_local", lambda: {})
+    monkeypatch.delenv("REDIS_URL", raising=False)
+    monkeypatch.delenv("UPSTASH_REDIS_REST_URL", raising=False)
+    monkeypatch.delenv("UPSTASH_REDIS_REST_TOKEN", raising=False)
+    return LiveRedisDaemon(redis_url="", redis_token="", poll_interval=poll_interval)
+
+
+def test_adaptive_cycle_pacing_scales_for_multiple_showtimes(monkeypatch):
+    daemon = _make_clean_daemon(monkeypatch, poll_interval=None)
+    assert daemon.adaptive_mode is True
+    assert daemon.poll_interval == 150
+    assert daemon.compute_cycle_sleep_seconds([]) == 30
+
+    monkeypatch.setattr("scraper.live_redis_daemon.find_showtime_meta", lambda _sid: None)
+    with monkeypatch.context() as m:
+        m.setattr("scraper.live_redis_daemon.random.uniform", lambda _a, _b: 1.0)
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 150
+        assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909"]) == 180
+        assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909", "999999999"]) == 210
+
+    for _ in range(20):
+        s = daemon.compute_cycle_sleep_seconds(["145280219"])
+        assert int(round(150 * 0.85)) <= s <= int(round(150 * 1.15))
+        d = daemon.compute_inter_showtime_delay()
+        assert 10.0 <= d <= 18.0
+
+    fixed = _make_clean_daemon(monkeypatch, poll_interval=120)
+    assert fixed.adaptive_mode is False
+    monkeypatch.setattr("scraper.live_redis_daemon.random.uniform", lambda _a, _b: 1.0)
+    assert fixed.compute_cycle_sleep_seconds(["145280219", "148737909", "999999999"]) == 120
+
+
+def test_exponential_cooldown_and_retry_after(monkeypatch):
+    daemon = _make_clean_daemon(monkeypatch)
+    now = [1000.0]
+    monkeypatch.setattr("scraper.live_redis_daemon.time.monotonic", lambda: now[0])
+    monkeypatch.setattr("scraper.live_redis_daemon.random.uniform", lambda _a, _b: 10.0)
+
+    # 1st 429/WAF -> 300s + 10s jitter; unrelated showtimes stay unblocked
+    w1 = daemon.record_rate_limit("145280219")
+    assert w1 == 310
+    assert daemon.cooldown_remaining("145280219") == 310
+    assert daemon.cooldown_remaining("148737909") == 0
+
+    # Once cooldown expires, consecutive failure count remains so repeated 429 escalates
+    now[0] += 311.0
+    assert daemon.cooldown_remaining("145280219") == 0
+    w2 = daemon.record_rate_limit("145280219")
+    assert w2 == 910
+
+    now[0] += 911.0
+    w3 = daemon.record_rate_limit("145280219")
+    assert w3 == 1810
+
+    # Retry-After larger than tier is respected
+    now[0] += 1811.0
+    w4 = daemon.record_rate_limit("145280219", retry_after_sec=2400)
+    assert w4 == 2410
+
+    # Healthy harvest resets backoff state cleanly
+    daemon.record_success("145280219")
+    assert daemon.cooldown_remaining("145280219") == 0
+    assert daemon.record_rate_limit("145280219") == 310
