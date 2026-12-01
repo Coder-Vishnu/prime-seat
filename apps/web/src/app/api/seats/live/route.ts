@@ -5,6 +5,7 @@ import { getAuditoriumLayout, AuditoriumLayout } from '@/data/auditoriums';
 import liveSnapshots from '@/data/live_seat_snapshots.json';
 import scheduleDb from '@/data/tysons_schedule_db.json';
 import { SeatData } from '@/hooks/useAuditoriumStream';
+import { proxyJsonToFastApi } from '@/lib/fastapi';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -82,6 +83,64 @@ function hydrateLayoutWithKeys(
   });
 
   return { seats, occupiedCount, availableCount };
+}
+
+/**
+ * Enriches occupied prime seats with real PyTorch SeatChurnClassifier inference
+ * via the FastAPI service when FASTAPI_URL is configured (keeps heuristic fallback otherwise).
+ */
+async function enrichSeatsWithPyTorchChurn(
+  seats: SeatData[],
+  options: {
+    showtimeId: string;
+    screenFormat: string;
+    totalSeats: number;
+    occupiedSeats: number;
+  }
+): Promise<{ seats: SeatData[]; churnModel?: string }> {
+  const occupiedPrime = seats.filter((s) => s.status === 'OCCUPIED' && s.is_prime);
+  if (occupiedPrime.length === 0) {
+    return { seats };
+  }
+
+  const maxRows = seats.reduce((acc, s) => Math.max(acc, (s.grid_row ?? 0) + 1), 12);
+  const maxCols = seats.reduce((acc, s) => Math.max(acc, (s.grid_col ?? 0) + 1), 24);
+
+  const res = await proxyJsonToFastApi<{ scores?: Record<string, number>; modelVersion?: string }>(
+    '/api/v1/analytics/churn',
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        showtimeId: options.showtimeId,
+        screenFormat: options.screenFormat,
+        totalSeats: Math.max(1, options.totalSeats),
+        occupiedSeats: Math.max(0, options.occupiedSeats),
+        maxRows,
+        maxCols,
+        deltaMinutes: 120,
+        seats: occupiedPrime.map((s) => ({
+          row: s.row,
+          number: s.number,
+          is_prime: s.is_prime,
+          grid_row: s.grid_row,
+          grid_col: s.grid_col,
+        })),
+      }),
+    }
+  );
+
+  const scores = res?.status === 200 ? res.data?.scores : undefined;
+  if (!scores) {
+    return { seats };
+  }
+
+  return {
+    churnModel: res?.data?.modelVersion || 'SeatChurnClassifier-v1',
+    seats: seats.map((seat) => {
+      const key = `${seat.row}${seat.number}`;
+      return scores[key] !== undefined ? { ...seat, drop_probability: scores[key] } : seat;
+    }),
+  };
 }
 
 /**
@@ -276,6 +335,13 @@ export async function GET(request: NextRequest) {
       availableKeys,
       showtimeId,
     });
+    const screenFormat = redisSnapshot.screenFormat || layout.screenFormat;
+    const enriched = await enrichSeatsWithPyTorchChurn(hyd.seats, {
+      showtimeId,
+      screenFormat,
+      totalSeats: layout.totalPhysicalCapacity,
+      occupiedSeats: hyd.occupiedCount,
+    });
 
     const payload = {
       showtimeId,
@@ -283,11 +349,12 @@ export async function GET(request: NextRequest) {
       source: 'LIVE_REDIS_DAEMON',
       movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
       auditoriumName: layout.name,
-      screenFormat: redisSnapshot.screenFormat || layout.screenFormat,
+      screenFormat,
       totalSeats: layout.totalPhysicalCapacity,
       occupiedSeats: hyd.occupiedCount,
       availableSeats: hyd.availableCount,
-      seats: hyd.seats,
+      seats: enriched.seats,
+      ...(enriched.churnModel ? { churnModel: enriched.churnModel } : {}),
       capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
     };
 
@@ -329,6 +396,12 @@ export async function GET(request: NextRequest) {
       availableKeys,
       showtimeId,
     });
+    const enriched = await enrichSeatsWithPyTorchChurn(hyd.seats, {
+      showtimeId,
+      screenFormat: layout.screenFormat,
+      totalSeats: layout.totalPhysicalCapacity,
+      occupiedSeats: hyd.occupiedCount,
+    });
 
     const payload = {
       showtimeId,
@@ -340,7 +413,8 @@ export async function GET(request: NextRequest) {
       totalSeats: layout.totalPhysicalCapacity,
       occupiedSeats: hyd.occupiedCount,
       availableSeats: hyd.availableCount,
-      seats: hyd.seats,
+      seats: enriched.seats,
+      ...(enriched.churnModel ? { churnModel: enriched.churnModel } : {}),
       capturedAt: exactSnapshot.capturedAt || new Date().toISOString(),
     };
 
@@ -372,6 +446,12 @@ export async function GET(request: NextRequest) {
     }
 
     const hyd = hydrateLayoutWithKeys(layout, { occupiedKeys, showtimeId });
+    const enriched = await enrichSeatsWithPyTorchChurn(hyd.seats, {
+      showtimeId,
+      screenFormat: layout.screenFormat,
+      totalSeats: layout.totalPhysicalCapacity,
+      occupiedSeats: hyd.occupiedCount,
+    });
     const payload = {
       showtimeId,
       isLive: true,
@@ -382,7 +462,8 @@ export async function GET(request: NextRequest) {
       totalSeats: layout.totalPhysicalCapacity,
       occupiedSeats: hyd.occupiedCount,
       availableSeats: hyd.availableCount,
-      seats: hyd.seats,
+      seats: enriched.seats,
+      ...(enriched.churnModel ? { churnModel: enriched.churnModel } : {}),
       capturedAt: new Date().toISOString(),
     };
 

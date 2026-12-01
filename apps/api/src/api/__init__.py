@@ -1,0 +1,1 @@
+"""Prime Seat FastAPI package."""

@@ -1,6 +1,7 @@
 // apps/web/src/app/api/seats/ingest/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from 'redis';
+import { proxyJsonToFastApi } from '@/lib/fastapi';
 
 let redisClient: ReturnType<typeof createClient> | null = null;
 
@@ -26,6 +27,14 @@ async function getRedisClient() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
+    const proxied = await proxyJsonToFastApi('/api/v1/seats/ingest', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (proxied) {
+      return NextResponse.json(proxied.data, { status: proxied.status });
+    }
+
     const {
       showtimeId,
       movieTitle,
