@@ -258,67 +258,51 @@ export async function GET(request: NextRequest) {
   // 2. Check Upstash / Cloud Redis (Autonomous Live Scraping Daemon)
   const redisSnapshot = await fetchFromRedis(showtimeId);
   if (redisSnapshot) {
-    // If the daemon captured the actual physical seats directly from AMC's DOM
-    if (Array.isArray(redisSnapshot.seats) && redisSnapshot.seats.length > 0) {
-      const payload = {
-        showtimeId,
-        isLive: true,
-        source: 'LIVE_REDIS_DAEMON',
-        movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || 'AMC Feature',
-        auditoriumName: redisSnapshot.auditoriumName || `Auditorium (${redisSnapshot.totalSeats} seats)`,
-        screenFormat: redisSnapshot.screenFormat || showtimeMeta?.format || 'STANDARD',
-        totalSeats: redisSnapshot.totalSeats || redisSnapshot.seats.length,
-        occupiedSeats: redisSnapshot.occupiedSeats ?? redisSnapshot.seats.filter((s: any) => s.status === 'OCCUPIED').length,
-        availableSeats: redisSnapshot.availableSeats ?? redisSnapshot.seats.filter((s: any) => s.status === 'AVAILABLE').length,
-        seats: redisSnapshot.seats,
-        capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
-      };
+    let occupiedKeys: string[] | undefined = Array.isArray(redisSnapshot.occupiedSeatKeys)
+      ? redisSnapshot.occupiedSeatKeys
+      : undefined;
+    let availableKeys: string[] | undefined = Array.isArray(redisSnapshot.availableSeatKeys)
+      ? redisSnapshot.availableSeatKeys
+      : undefined;
 
-      snapshotCache.set(showtimeId, {
-        timestamp: now,
-        data: payload,
-      });
-
-      return NextResponse.json(
-        {
-          ...payload,
-          cached: false,
-        },
-        { headers: NO_CACHE_HEADERS }
-      );
-    } else if (Array.isArray(redisSnapshot.occupiedSeatKeys)) {
-      const hyd = hydrateLayoutWithKeys(layout, {
-        occupiedKeys: redisSnapshot.occupiedSeatKeys,
-        showtimeId,
-      });
-
-      const payload = {
-        showtimeId,
-        isLive: true,
-        source: 'LIVE_REDIS_DAEMON',
-        movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
-        auditoriumName: layout.name,
-        screenFormat: layout.screenFormat,
-        totalSeats: layout.totalPhysicalCapacity,
-        occupiedSeats: hyd.occupiedCount,
-        availableSeats: hyd.availableCount,
-        seats: hyd.seats,
-        capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
-      };
-
-      snapshotCache.set(showtimeId, {
-        timestamp: now,
-        data: payload,
-      });
-
-      return NextResponse.json(
-        {
-          ...payload,
-          cached: false,
-        },
-        { headers: NO_CACHE_HEADERS }
-      );
+    if (!occupiedKeys && !availableKeys && Array.isArray(redisSnapshot.seats)) {
+      occupiedKeys = redisSnapshot.seats
+        .filter((s: any) => s.status === 'OCCUPIED')
+        .map((s: any) => `${s.row}${s.number}`);
     }
+
+    const hyd = hydrateLayoutWithKeys(layout, {
+      occupiedKeys,
+      availableKeys,
+      showtimeId,
+    });
+
+    const payload = {
+      showtimeId,
+      isLive: true,
+      source: 'LIVE_REDIS_DAEMON',
+      movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
+      auditoriumName: layout.name,
+      screenFormat: redisSnapshot.screenFormat || layout.screenFormat,
+      totalSeats: layout.totalPhysicalCapacity,
+      occupiedSeats: hyd.occupiedCount,
+      availableSeats: hyd.availableCount,
+      seats: hyd.seats,
+      capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
+    };
+
+    snapshotCache.set(showtimeId, {
+      timestamp: now,
+      data: payload,
+    });
+
+    return NextResponse.json(
+      {
+        ...payload,
+        cached: false,
+      },
+      { headers: NO_CACHE_HEADERS }
+    );
   } else {
     // Showtime not yet cached in Redis: enqueue on-demand scrape request for the daemon
     enqueueOnDemandScrape(showtimeId).catch(() => {});
@@ -327,31 +311,24 @@ export async function GET(request: NextRequest) {
   // 3. Check verified live seat snapshots (Instant 0-latency ground truth)
   const exactSnapshot = (liveSnapshots as Record<string, any>)[showtimeId];
   if (exactSnapshot) {
-    let seats: SeatData[] = [];
-    let occCount = 0;
-    let availCount = 0;
+    let occupiedKeys: string[] | undefined = Array.isArray(exactSnapshot.occupiedSeatKeys)
+      ? exactSnapshot.occupiedSeatKeys
+      : undefined;
+    let availableKeys: string[] | undefined = Array.isArray(exactSnapshot.availableSeatKeys)
+      ? exactSnapshot.availableSeatKeys
+      : undefined;
 
-    if (exactSnapshot.occupiedSeatKeys) {
-      const hyd = hydrateLayoutWithKeys(layout, {
-        occupiedKeys: exactSnapshot.occupiedSeatKeys,
-        showtimeId,
-      });
-      seats = hyd.seats;
-      occCount = hyd.occupiedCount;
-      availCount = hyd.availableCount;
-    } else if (exactSnapshot.availableSeatKeys) {
-      const hyd = hydrateLayoutWithKeys(layout, {
-        availableKeys: exactSnapshot.availableSeatKeys,
-        showtimeId,
-      });
-      seats = hyd.seats;
-      occCount = hyd.occupiedCount;
-      availCount = hyd.availableCount;
-    } else if (Array.isArray(exactSnapshot.seats)) {
-      seats = exactSnapshot.seats;
-      occCount = exactSnapshot.occupiedSeats ?? seats.filter((s) => s.status === 'OCCUPIED').length;
-      availCount = exactSnapshot.availableSeats ?? seats.filter((s) => s.status === 'AVAILABLE').length;
+    if (!occupiedKeys && !availableKeys && Array.isArray(exactSnapshot.seats)) {
+      occupiedKeys = exactSnapshot.seats
+        .filter((s: any) => s.status === 'OCCUPIED')
+        .map((s: any) => `${s.row}${s.number}`);
     }
+
+    const hyd = hydrateLayoutWithKeys(layout, {
+      occupiedKeys,
+      availableKeys,
+      showtimeId,
+    });
 
     const payload = {
       showtimeId,
@@ -361,9 +338,9 @@ export async function GET(request: NextRequest) {
       auditoriumName: layout.name,
       screenFormat: layout.screenFormat,
       totalSeats: layout.totalPhysicalCapacity,
-      occupiedSeats: occCount,
-      availableSeats: availCount,
-      seats,
+      occupiedSeats: hyd.occupiedCount,
+      availableSeats: hyd.availableCount,
+      seats: hyd.seats,
       capturedAt: exactSnapshot.capturedAt || new Date().toISOString(),
     };
 

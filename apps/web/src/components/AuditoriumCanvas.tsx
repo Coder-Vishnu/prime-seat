@@ -248,8 +248,17 @@ export const AuditoriumCanvas: React.FC<AuditoriumCanvasProps> = ({
               seatMax.grid_col !== undefined &&
               seat1.grid_col < seatMax.grid_col
             ) {
-              // Invert grid_col so seat 1 is placed on the right and higher numbers to the left
-              colIdx = seatMax.grid_col + seat1.grid_col - seat.grid_col;
+              // Row was laid out left-to-right: invert so seat 1 is placed on the right and higher numbers to the left.
+              // Also ensure rows with fewer seats than totalCols that started flush-left at column 0 are centered.
+              const minCol = Math.min(...rowSeats.map((s) => s.grid_col ?? 0));
+              const isFlushLeft = minCol === 0;
+              const isFullSpan = rowSeats.length >= totalCols;
+              if (isFlushLeft && !isFullSpan) {
+                const rowOffset = (totalCols - rowSeats.length) / 2;
+                colIdx = rowOffset + (seatMax.grid_col - seat.grid_col);
+              } else {
+                colIdx = seatMax.grid_col + seat1.grid_col - seat.grid_col;
+              }
             } else {
               colIdx = seat.grid_col;
             }

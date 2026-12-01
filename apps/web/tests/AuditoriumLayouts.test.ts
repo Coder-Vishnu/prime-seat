@@ -10,16 +10,74 @@ import {
 } from '../src/data/auditoriums';
 
 describe('Milestone 9.0 Task 3 Verification: Exact PLF Auditorium Layouts', () => {
-  it('verifies Auditorium 11 (Dolby Cinema) exact 262-seat layout and Row L split', () => {
+  it('verifies Auditorium 11 (Dolby Cinema) exact 262-seat layout, right-to-left numbering, and AMC alignment', () => {
     const layout = getAuditoriumLayout('tysons-aud-11-dolby');
     expect(layout.id).toBe('tysons-aud-11-dolby');
     expect(layout.totalPhysicalCapacity).toBe(262);
     expect(layout.seats.length).toBe(262);
     expect(layout.screenFormat).toBe('DOLBY_CINEMA');
+    expect(layout.totalCols).toBe(26);
 
-    // Verify Row L exact AMC seat numbers (16 seats across 2 wings)
-    const rowLSeats = layout.seats.filter((s) => s.row === 'L').map((s) => s.number);
-    expect(rowLSeats).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]);
+    // Verify all rows in Auditorium 11: Seat 1 is always on the right (higher grid_col), increasing towards left
+    const rows = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'J', 'K', 'L'];
+    for (const r of rows) {
+      const rowSeats = layout.seats.filter((s) => s.row === r);
+      const seat1 = rowSeats.find((s) => s.number === 1);
+      const seatMax = rowSeats.reduce((max, s) => (s.number > max.number ? s : max), rowSeats[0]);
+      expect(seat1).toBeDefined();
+      expect(seatMax).toBeDefined();
+      // Seat 1 must be to the right of seatMax (larger grid_col)
+      expect((seat1?.grid_col ?? 0) > (seatMax?.grid_col ?? 0)).toBe(true);
+    }
+
+    // Row D (17 seats): Centered with 4.5 columns on both left and right
+    const rowD = layout.seats.filter((s) => s.row === 'D');
+    expect(rowD.length).toBe(17);
+    const dMin = Math.min(...rowD.map((s) => s.grid_col ?? 0));
+    const dMax = Math.max(...rowD.map((s) => s.grid_col ?? 0));
+    expect(dMin).toBe(4.5);
+    expect(dMax).toBe(20.5);
+    // Center is (4.5 + 20.5) / 2 = 12.5, matching 26-col center (0 + 25) / 2 = 12.5
+    expect((dMin + dMax) / 2).toBe(12.5);
+
+    // Rows E and F (24 seats): Centered with exactly 1 empty column on left (col 0) and right (col 25)
+    for (const r of ['E', 'F']) {
+      const rowSeats = layout.seats.filter((s) => s.row === r);
+      expect(rowSeats.length).toBe(24);
+      const eMin = Math.min(...rowSeats.map((s) => s.grid_col ?? 0));
+      const eMax = Math.max(...rowSeats.map((s) => s.grid_col ?? 0));
+      expect(eMin).toBe(1);
+      expect(eMax).toBe(24);
+      expect((eMin + eMax) / 2).toBe(12.5);
+    }
+
+    // Rows G, H, J (26 seats): Full span (cols 0 to 25), exactly 2 more seats than E, F, K
+    for (const r of ['G', 'H', 'J']) {
+      const rowSeats = layout.seats.filter((s) => s.row === r);
+      expect(rowSeats.length).toBe(26);
+      const minCol = Math.min(...rowSeats.map((s) => s.grid_col ?? 0));
+      const maxCol = Math.max(...rowSeats.map((s) => s.grid_col ?? 0));
+      expect(minCol).toBe(0);
+      expect(maxCol).toBe(25);
+    }
+
+    // Row K (25 seats): cols 1 to 25 (col 0 empty on left)
+    const rowK = layout.seats.filter((s) => s.row === 'K');
+    expect(rowK.length).toBe(25);
+    expect(Math.min(...rowK.map((s) => s.grid_col ?? 0))).toBe(1);
+    expect(Math.max(...rowK.map((s) => s.grid_col ?? 0))).toBe(25);
+
+    // Row L (16 seats): Right wing (L1-L8) at cols 16-23, Left wing (L9-L16) at cols 2-9, Walkway at cols 10-15
+    const rowL = layout.seats.filter((s) => s.row === 'L');
+    expect(rowL.length).toBe(16);
+    const lRightWing = rowL.filter((s) => s.number <= 8);
+    const lLeftWing = rowL.filter((s) => s.number >= 9);
+    expect(lRightWing.length).toBe(8);
+    expect(lLeftWing.length).toBe(8);
+    expect(Math.min(...lRightWing.map((s) => s.grid_col ?? 0))).toBe(16);
+    expect(Math.max(...lRightWing.map((s) => s.grid_col ?? 0))).toBe(23);
+    expect(Math.min(...lLeftWing.map((s) => s.grid_col ?? 0))).toBe(2);
+    expect(Math.max(...lLeftWing.map((s) => s.grid_col ?? 0))).toBe(9);
   });
 
   it('verifies Auditorium 9 (Dolby Cinema) exact 161-seat layout', () => {

@@ -62,7 +62,7 @@ function buildTysonsAuditorium11(): AuditoriumLayout {
     });
   }
 
-  // Row D: 17 seats (D1-D17), centered with aisles on left and right (cols 5-21)
+  // Row D: 17 seats (D1-D17), centered with aisles on left and right (cols 4.5-20.5, 4.5 empty margin on both sides)
   // Wheelchair spaces D8, D9; Companion seats D7, D10
   for (let num = 1; num <= 17; num++) {
     const isWc = num === 8 || num === 9;
@@ -74,7 +74,7 @@ function buildTysonsAuditorium11(): AuditoriumLayout {
       seat_type: isWc ? 'Wheelchair' : isComp ? 'Companion' : 'Recliner',
       is_prime: false,
       grid_row: 3,
-      grid_col: 5 + (17 - num),
+      grid_col: 4.5 + (17 - num),
     });
   }
 

@@ -115,6 +115,24 @@ describe('Milestone 10.0 Task 3: Live AMC Seat Hydration API', () => {
     const fullOccupiedRows = ['C', 'E', 'F', 'G', 'H', 'J', 'L'];
     const fullOccupiedSeats = json.seats.filter((s: any) => fullOccupiedRows.includes(s.row));
     expect(fullOccupiedSeats.filter((s: any) => s.status === 'OCCUPIED').length).toBeGreaterThan(150);
+
+    // Verify Row D is centered (min grid_col: 4.5, max: 20.5)
+    const rowD = json.seats.filter((s: any) => s.row === 'D');
+    expect(rowD.length).toBe(17);
+    expect(Math.min(...rowD.map((s: any) => s.grid_col))).toBe(4.5);
+    expect(Math.max(...rowD.map((s: any) => s.grid_col))).toBe(20.5);
+
+    // Verify Row E is centered (min: 1, max: 24)
+    const rowE = json.seats.filter((s: any) => s.row === 'E');
+    expect(rowE.length).toBe(24);
+    expect(Math.min(...rowE.map((s: any) => s.grid_col))).toBe(1);
+    expect(Math.max(...rowE.map((s: any) => s.grid_col))).toBe(24);
+
+    // Verify right-to-left seat numbering is preserved in live response: Seat 1 is on the right
+    const rowASeat1 = rowA.find((s: any) => s.number === 1);
+    const rowASeat26 = rowA.find((s: any) => s.number === 26);
+    expect(rowASeat1.grid_col).toBe(25);
+    expect(rowASeat26.grid_col).toBe(0);
   });
 
   it('hydrates live seatmap directly from Upstash Redis when background daemon has published', async () => {
