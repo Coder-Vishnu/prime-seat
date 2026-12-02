@@ -5,13 +5,16 @@ FastAPI application factory for Prime Seat backend services.
 
 from __future__ import annotations
 
+import hmac
 import logging
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import AsyncIterator
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 # Ensure apps/api/src is importable regardless of launch working directory
 SRC_DIR = str(Path(__file__).resolve().parents[1])
@@ -64,6 +67,31 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.middleware("http")
+    async def verify_shared_api_key(request: Request, call_next):
+        """Enforces FASTAPI_API_KEY on /api/v1/* endpoints when configured."""
+        path = request.url.path
+        if request.method == "OPTIONS" or not path.startswith("/api/v1"):
+            return await call_next(request)
+
+        expected_key = (os.getenv("FASTAPI_API_KEY") or settings.get("api_key") or "").strip()
+        if not expected_key:
+            return await call_next(request)
+
+        provided_key = (request.headers.get("X-PrimeSeat-Key") or "").strip()
+        if not provided_key:
+            auth_header = (request.headers.get("Authorization") or "").strip()
+            if auth_header.lower().startswith("bearer "):
+                provided_key = auth_header[7:].strip()
+
+        if not provided_key or not hmac.compare_digest(provided_key, expected_key):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid or missing X-PrimeSeat-Key header."},
+            )
+
+        return await call_next(request)
 
     application.include_router(health.router)
     application.include_router(alerts.router)

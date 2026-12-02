@@ -229,4 +229,63 @@ describe('Milestone 10.0 Task 3: Live AMC Seat Hydration API', () => {
       delete process.env.UPSTASH_REDIS_REST_TOKEN;
     }
   });
+
+  it('forwards X-PrimeSeat-Key to FastAPI PyTorch churn endpoint and returns churnModel', async () => {
+    process.env.UPSTASH_REDIS_REST_URL = 'https://mock-redis.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-token';
+    process.env.FASTAPI_URL = 'https://mock-tunnel.trycloudflare.com';
+    process.env.FASTAPI_API_KEY = 'tunnel-secret-abc';
+
+    const originalFetch = global.fetch;
+    let receivedKeyHeader: string | undefined;
+
+    global.fetch = async (url: any, init?: any) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/get/prime-seat:seats:pytorch-test')) {
+        return new Response(
+          JSON.stringify({
+            result: JSON.stringify({
+              showtimeId: 'pytorch-test',
+              movieTitle: 'Avengers: Doomsday',
+              occupiedSeatKeys: ['F10', 'F11'],
+              capturedAt: new Date().toISOString(),
+            }),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      if (urlStr === 'https://mock-tunnel.trycloudflare.com/api/v1/analytics/churn') {
+        const headers = (init?.headers || {}) as Record<string, string>;
+        receivedKeyHeader = headers['X-PrimeSeat-Key'];
+        return new Response(
+          JSON.stringify({
+            modelVersion: 'SeatChurnClassifier-v1',
+            scores: { F10: 0.87, F11: 0.79 },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return originalFetch(url, init);
+    };
+
+    try {
+      const req = new NextRequest(
+        'http://localhost:3000/api/seats/live?showtimeId=pytorch-test&auditoriumId=tysons-aud-11-dolby'
+      );
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+
+      expect(receivedKeyHeader).toBe('tunnel-secret-abc');
+      expect(json.churnModel).toBe('SeatChurnClassifier-v1');
+      const f10 = json.seats.find((s: any) => s.row === 'F' && s.number === 10);
+      expect(f10?.drop_probability).toBe(0.87);
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      delete process.env.FASTAPI_URL;
+      delete process.env.FASTAPI_API_KEY;
+    }
+  });
 });
