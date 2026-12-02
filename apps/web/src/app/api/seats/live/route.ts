@@ -1,7 +1,11 @@
 // apps/web/src/app/api/seats/live/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from 'redis';
-import { getAuditoriumLayout, AuditoriumLayout } from '@/data/auditoriums';
+import {
+  CAPACITY_TO_AUDITORIUM_ID,
+  getAuditoriumLayout,
+  AuditoriumLayout,
+} from '@/data/auditoriums';
 import liveSnapshots from '@/data/live_seat_snapshots.json';
 import scheduleDb from '@/data/tysons_schedule_db.json';
 import { SeatData } from '@/hooks/useAuditoriumStream';
@@ -26,15 +30,6 @@ const CACHE_TTL_MS = 15 * 1000;
 const REDIS_FRESHNESS_MS = 90 * 1000; // Re-sniff AMC in background whenever cached Redis snapshot > 90s old
 const enqueueCooldownMap = new Map<string, number>();
 const ENQUEUE_DEBOUNCE_MS = 30 * 1000;
-
-const CAPACITY_LAYOUT_MAP: Record<number, string> = {
-  161: 'tysons-aud-9-dolby',
-  262: 'tysons-aud-11-dolby',
-  350: 'tysons-aud-3-imax',
-  125: 'tysons-aud-2-4dx',
-  180: 'tysons-aud-1-prime',
-  104: 'tysons-aud-6-laser',
-};
 
 function findShowtimeInSchedule(id: string) {
   const dates = (scheduleDb as any).dates || {};
@@ -302,7 +297,7 @@ function hydrateOrUseExactLiveSeats(
     : undefined;
 
   const observedCount = rawSeats.length || Number(redisSnapshot?.totalSeats || 0);
-  const inferredLayoutId = observedCount > 0 ? CAPACITY_LAYOUT_MAP[observedCount] : undefined;
+  const inferredLayoutId = observedCount > 0 ? CAPACITY_TO_AUDITORIUM_ID[observedCount] : undefined;
   const targetLayout = inferredLayoutId ? getAuditoriumLayout(inferredLayoutId) : layout;
 
   if (rawSeats.length > 0 && rawSeats.length !== targetLayout.totalPhysicalCapacity) {

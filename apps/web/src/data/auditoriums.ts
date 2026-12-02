@@ -195,33 +195,38 @@ function buildTysonsAuditorium11(): AuditoriumLayout {
  * Based on architectural ticketing telemetry from tysons_auditorium_9_dolby.json.
  */
 function buildTysonsAuditorium9(): AuditoriumLayout {
-  const rowsData: { row: string; seatNumbers: number[] }[] = [
-    { row: 'A', seatNumbers: Array.from({ length: 14 }, (_, i) => i + 4) },
-    { row: 'B', seatNumbers: Array.from({ length: 18 }, (_, i) => i + 2) },
-    { row: 'C', seatNumbers: Array.from({ length: 20 }, (_, i) => i + 1) },
-    { row: 'D', seatNumbers: Array.from({ length: 13 }, (_, i) => i + 4) },
-    { row: 'E', seatNumbers: Array.from({ length: 16 }, (_, i) => i + 3) },
-    { row: 'F', seatNumbers: Array.from({ length: 20 }, (_, i) => i + 1) },
-    { row: 'G', seatNumbers: Array.from({ length: 20 }, (_, i) => i + 1) },
-    { row: 'H', seatNumbers: Array.from({ length: 20 }, (_, i) => i + 1) },
-    { row: 'J', seatNumbers: Array.from({ length: 20 }, (_, i) => i + 1) },
+  const rowsData: { row: string; maxNum: number }[] = [
+    { row: 'A', maxNum: 14 },
+    { row: 'B', maxNum: 18 },
+    { row: 'C', maxNum: 20 },
+    { row: 'D', maxNum: 13 },
+    { row: 'E', maxNum: 16 },
+    { row: 'F', maxNum: 20 },
+    { row: 'G', maxNum: 20 },
+    { row: 'H', maxNum: 20 },
+    { row: 'J', maxNum: 20 },
   ];
 
+  const totalCols = 20;
   const seats: SeatData[] = [];
-  rowsData.forEach(({ row, seatNumbers }, rowIdx) => {
-    seatNumbers.forEach((num) => {
-      const isPrime = (row === 'E' || row === 'F' || row === 'G') && num >= 7 && num <= 14;
+  rowsData.forEach(({ row, maxNum }, rowIdx) => {
+    const offset = (totalCols - maxNum) / 2;
+    for (let num = 1; num <= maxNum; num++) {
+      const isAda = row === 'D' && num >= 2 && num <= 12;
+      const isWc = row === 'D' && (num === 3 || num === 4 || num === 10 || num === 11);
+      const seatType = isWc ? 'Wheelchair' : isAda ? 'Companion' : 'Recliner';
+      const isPrime = (row === 'E' || row === 'F' || row === 'G' || row === 'H') && num >= 6 && num <= 13;
       seats.push({
         row,
         number: num,
         status: 'AVAILABLE',
-        seat_type: 'Recliner',
+        seat_type: seatType,
         is_prime: isPrime,
         drop_probability: undefined,
         grid_row: rowIdx,
-        grid_col: 20 - num,
+        grid_col: offset + (maxNum - num),
       });
-    });
+    }
   });
 
   return {
@@ -230,7 +235,7 @@ function buildTysonsAuditorium9(): AuditoriumLayout {
     auditoriumNumber: 9,
     screenFormat: 'DOLBY_CINEMA',
     totalRows: 9,
-    totalCols: 20,
+    totalCols,
     totalPhysicalCapacity: seats.length, // exactly 161 seats
     seats,
   };
@@ -751,6 +756,15 @@ function buildTysonsAuditorium1Prime(): AuditoriumLayout {
     seats,
   };
 }
+
+export const CAPACITY_TO_AUDITORIUM_ID: Record<number, string> = {
+  161: 'tysons-aud-9-dolby',
+  262: 'tysons-aud-11-dolby',
+  350: 'tysons-aud-3-imax',
+  125: 'tysons-aud-2-4dx',
+  180: 'tysons-aud-1-prime',
+  104: 'tysons-aud-6-laser',
+};
 
 /**
  * Retrieves the auditorium layout by ID, routing accurately to all PLF & RealD auditoriums.
