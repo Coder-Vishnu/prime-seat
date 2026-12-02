@@ -86,6 +86,13 @@ describe('Milestone 9.0 Task 3 Verification: Exact PLF Auditorium Layouts', () =
     expect(layout.totalPhysicalCapacity).toBe(161);
     expect(layout.seats.length).toBe(161);
     expect(layout.screenFormat).toBe('DOLBY_CINEMA');
+
+    // Every row starts at seat #1 on the right and centers cleanly within 20 columns
+    const rowE = layout.seats.filter((s) => s.row === 'E');
+    expect(rowE.length).toBe(16);
+    expect(rowE.find((s) => s.number === 1)?.grid_col).toBe(17);
+    expect(rowE.find((s) => s.number === 16)?.grid_col).toBe(2);
+    expect(layout.seats.find((s) => s.row === 'D' && s.number === 4)?.seat_type).toBe('Wheelchair');
   });
 
   it('verifies Auditorium 3 (IMAX with Laser) exact 350-seat layout and ADA rows', () => {

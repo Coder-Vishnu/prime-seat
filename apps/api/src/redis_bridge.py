@@ -19,7 +19,7 @@ except ImportError:
 
 logger = logging.getLogger("PrimeSeatRedis")
 
-DEFAULT_ENV_LOCAL_PATH = Path(__file__).resolve().parents[2] / "apps" / "web" / ".env.local"
+DEFAULT_ENV_LOCAL_PATH = Path(__file__).resolve().parents[3] / "apps" / "web" / ".env.local"
 
 
 def load_env_map(env_path: Optional[Path] = None) -> Dict[str, str]:
@@ -131,6 +131,10 @@ class UpstashRestRedis:
         if not values:
             return 0
         return int(self.execute("LPUSH", key, *values) or 0)
+
+    def lpop(self, key: str) -> Optional[str]:
+        val = self.execute("LPOP", key)
+        return str(val) if val is not None else None
 
     def rpop(self, key: str) -> Optional[str]:
         val = self.execute("RPOP", key)

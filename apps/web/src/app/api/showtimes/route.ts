@@ -1,6 +1,7 @@
 // apps/web/src/app/api/showtimes/route.ts
 import { NextResponse } from 'next/server';
 import tysonsDb from '@/data/tysons_schedule_db.json';
+import liveSnapshots from '@/data/live_seat_snapshots.json';
 import {
   Movie,
   Showtime,
@@ -9,7 +10,7 @@ import {
   FEATURED_MOVIES,
 } from '@/data/showtimes';
 import { TYSONS_THEATRE } from '@/data/theatres';
-import { getAuditoriumLayout } from '@/data/auditoriums';
+import { CAPACITY_TO_AUDITORIUM_ID, getAuditoriumLayout } from '@/data/auditoriums';
 
 export const revalidate = 300; // 5-minute ISR cache
 
@@ -125,10 +126,28 @@ export async function GET(request: Request) {
       isLive: true,
       source: 'AMC_LIVE_API',
       movies: activeMovies.length > 0 ? activeMovies : (tysonsDb.movies as Movie[]),
-      showtimes: dbDateShowtimes.map((st) => ({
-        ...st,
-        theatreId: theatreId || TYSONS_THEATRE.id,
-      })),
+      showtimes: dbDateShowtimes.map((st) => {
+        const snap = (liveSnapshots as Record<string, any>)[st.id];
+        const snapTotal = Number(snap?.totalSeats || snap?.seats?.length || 0);
+        const inferredId = snapTotal > 0 ? CAPACITY_TO_AUDITORIUM_ID[snapTotal] : undefined;
+        const resolvedLayout = inferredId ? getAuditoriumLayout(inferredId) : null;
+        return {
+          ...st,
+          theatreId: theatreId || TYSONS_THEATRE.id,
+          ...(resolvedLayout
+            ? {
+                auditoriumId: resolvedLayout.id,
+                auditoriumName: resolvedLayout.name,
+                totalSeats: resolvedLayout.totalPhysicalCapacity,
+              }
+            : snapTotal > 0
+            ? {
+                totalSeats: snapTotal,
+                auditoriumName: snap.auditoriumName || st.auditoriumName,
+              }
+            : {}),
+        };
+      }),
       notice: `Verified live AMC Tysons schedule with ${dbDateShowtimes.length} showtimes across ${activeMovies.length} movies.`,
     });
   }

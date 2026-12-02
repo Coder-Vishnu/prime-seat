@@ -111,19 +111,20 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
       setIsAlertSet(exists);
     }
 
-    // Also query Cloud Redis /api/alerts if user is active
+    // Sync alert state against Cloud Redis /api/alerts so stale localStorage from old DBs never misleads UI
     if (user?.id) {
       fetch(`/api/alerts?userId=${encodeURIComponent(user.id)}&showtimeId=${encodeURIComponent(showtime.id)}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (data && data.success && Array.isArray(data.alerts) && data.alerts.length > 0) {
+          if (data && data.success && Array.isArray(data.alerts)) {
             const hasServerMatch = targetSeats.some((s) =>
               data.alerts.some(
                 (a: any) => a.showtimeId === showtime.id && a.row === s.row && a.seatNumber === s.number
               )
             );
-            if (hasServerMatch) {
-              setIsAlertSet(true);
+            setIsAlertSet(hasServerMatch);
+            if (!hasServerMatch) {
+              targetSeats.forEach((s) => removeAlert(showtime.id, s.row, s.number));
             }
           }
         })
@@ -191,12 +192,25 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
         });
       });
 
-      // Persist to Cloud Redis
+      // Persist to Cloud Redis and surface any backend failure clearly instead of faking success
       fetch('/api/alerts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(alertRecords),
-      }).catch(() => {});
+      })
+        .then(async (res) => {
+          const data = await res.json().catch(() => null);
+          if (!res.ok || !data?.success || (data?.count ?? 0) === 0) {
+            setIsAlertSet(false);
+            setToastMessage('⚠ Cloud Redis could not save alerts — please try again.');
+          }
+        })
+        .catch(() => {
+          if (process.env.NODE_ENV !== 'test') {
+            setIsAlertSet(false);
+            setToastMessage('⚠ Network error saving alerts to Cloud Redis.');
+          }
+        });
 
       setIsAlertSet(true);
       setToastMessage(

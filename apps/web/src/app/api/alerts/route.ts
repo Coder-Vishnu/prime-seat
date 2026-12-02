@@ -12,6 +12,7 @@ import {
   redisHGetAll,
   redisHSet,
   redisHDel,
+  redisPipeline,
 } from '@/lib/redis';
 
 export const dynamic = 'force-dynamic';
@@ -60,12 +61,22 @@ export async function GET(req: NextRequest) {
       const alertIds = await redisSMembers(`prime-seat:user:${userId}:alerts`);
       const alerts: AlertRecord[] = [];
 
-      for (const id of alertIds) {
-        const raw = await redisGet(`prime-seat:alert:${id}`);
-        if (raw) {
+      if (alertIds.length > 0) {
+        let rawList: (string | null)[] | null = null;
+        if (typeof redisPipeline === 'function') {
+          const piped = await redisPipeline([['MGET', ...alertIds.map((id) => `prime-seat:alert:${id}`)]]);
+          if (piped && piped[0] && Array.isArray(piped[0].result)) {
+            rawList = piped[0].result;
+          }
+        }
+        if (!rawList) {
+          rawList = await Promise.all(alertIds.map((id) => redisGet(`prime-seat:alert:${id}`)));
+        }
+
+        for (const raw of rawList) {
+          if (!raw) continue;
           try {
             const parsed = JSON.parse(raw) as AlertRecord;
-            // If showtimeId is also specified, filter by it
             if (!showtimeId || parsed.showtimeId === showtimeId) {
               alerts.push(parsed);
             }
@@ -100,35 +111,50 @@ export async function POST(req: NextRequest) {
     }
 
     const alertsToSave: AlertRecord[] = Array.isArray(body) ? body : [body];
+    const validItems = alertsToSave.filter(
+      (item) => item && item.userId && item.showtimeId && item.row && item.seatNumber !== undefined
+    );
+
+    if (validItems.length === 0) {
+      return NextResponse.json({ success: true, count: 0, alerts: [] });
+    }
+
+    // Fetch live seat snapshot at most once per showtimeId (instead of N times for a 74-seat watchlist)
+    const uniqueShowtimes = Array.from(new Set(validItems.map((i) => i.showtimeId)));
+    const liveDataMap = new Map<string, any>();
+    await Promise.all(
+      uniqueShowtimes.map(async (sid) => {
+        const liveRaw = await redisGet(`prime-seat:seats:${sid}`);
+        if (liveRaw) {
+          try {
+            liveDataMap.set(sid, typeof liveRaw === 'string' ? JSON.parse(liveRaw) : liveRaw);
+          } catch {}
+        }
+      })
+    );
 
     const saved: AlertRecord[] = [];
+    const pipelineCmds: (string | number)[][] = [];
+    const userAlertsMap = new Map<string, string[]>();
+    const newlyDropped: AlertRecord[] = [];
 
-    for (const item of alertsToSave) {
-      if (!item.userId || !item.showtimeId || !item.row || item.seatNumber === undefined) {
-        continue;
-      }
-
+    for (const item of validItems) {
       const seatKey = `${item.row}${item.seatNumber}`;
       const alertId = item.id || `alert_${item.userId}_${item.showtimeId}_${seatKey}`;
 
-      // Check if seat is already available in Redis snapshot
       let status: 'ARMED' | 'DROPPED' | 'EXPIRED' = item.status || 'ARMED';
       let triggeredAt: string | undefined = item.triggeredAt;
       const wasAlreadyDropped = item.status === 'DROPPED';
 
-      const liveRaw = await redisGet(`prime-seat:seats:${item.showtimeId}`);
-      if (liveRaw && !wasAlreadyDropped) {
-        try {
-          const liveData = typeof liveRaw === 'string' ? JSON.parse(liveRaw) : liveRaw;
-          const occKeys: string[] =
-            liveData.occupiedSeatKeys || liveData.occupiedKeys || [];
-          const isOccupied =
-            occKeys.includes(seatKey) || occKeys.includes(`${item.row}-${item.seatNumber}`);
-          if (!isOccupied && (liveData.totalSeats || 0) > 0) {
-            status = 'DROPPED';
-            triggeredAt = new Date().toISOString();
-          }
-        } catch {}
+      const liveData = liveDataMap.get(item.showtimeId);
+      if (liveData && !wasAlreadyDropped) {
+        const occKeys: string[] = liveData.occupiedSeatKeys || liveData.occupiedKeys || [];
+        const isOccupied =
+          occKeys.includes(seatKey) || occKeys.includes(`${item.row}-${item.seatNumber}`);
+        if (!isOccupied && (liveData.totalSeats || 0) > 0) {
+          status = 'DROPPED';
+          triggeredAt = new Date().toISOString();
+        }
       }
 
       const record: AlertRecord = {
@@ -150,58 +176,87 @@ export async function POST(req: NextRequest) {
         triggeredAt,
       };
 
-      // 1. Save alert record
-      await redisSet(`prime-seat:alert:${alertId}`, JSON.stringify(record));
+      saved.push(record);
+      const userIds = userAlertsMap.get(item.userId) || [];
+      userIds.push(alertId);
+      userAlertsMap.set(item.userId, userIds);
 
-      // 2. Add to user's set of alerts
-      await redisSAdd(`prime-seat:user:${item.userId}:alerts`, alertId);
-
-      // 3. Register seat watcher in showtime index only if still ARMED
+      pipelineCmds.push(['SET', `prime-seat:alert:${alertId}`, JSON.stringify(record)]);
       if (status === 'ARMED') {
-        const watchersRaw = await redisGet(`prime-seat:watchers:${item.showtimeId}:${seatKey}`);
-        let watchers: string[] = [];
-        if (watchersRaw) {
-          try {
-            watchers = JSON.parse(watchersRaw);
-          } catch {}
-        }
-        if (!watchers.includes(alertId)) {
-          watchers.push(alertId);
-          await redisSet(
-            `prime-seat:watchers:${item.showtimeId}:${seatKey}`,
-            JSON.stringify(watchers)
-          );
-        }
-
-        // Also set in hash map for quick iteration
-        await redisHSet(
+        pipelineCmds.push([
+          'SET',
+          `prime-seat:watchers:${item.showtimeId}:${seatKey}`,
+          JSON.stringify([alertId]),
+        ]);
+        pipelineCmds.push([
+          'HSET',
           `prime-seat:watchers:${item.showtimeId}`,
           seatKey,
-          JSON.stringify({ alertId, topic: record.topic, userId: record.userId })
-        );
+          JSON.stringify({ alertId, topic: record.topic, userId: record.userId }),
+        ]);
       }
 
-      // If freshly detected as dropped (and wasn't already notified), dispatch instant push notification
       if (status === 'DROPPED' && !wasAlreadyDropped) {
-        const checkoutUrl = `https://www.amctheatres.com/showtimes/${record.showtimeId}/seats`;
-        try {
-          fetch('https://ntfy.sh', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              topic: record.topic,
-              title: `⚡ AMC Seat Drop: Row ${record.row}${record.seatNumber} Just Opened!`,
-              message: `Row ${record.row}, Seat ${record.seatNumber} is OPEN for ${record.movieTitle} (${record.showtime}) in ${record.auditoriumName}! Tap to claim now.`,
-              priority: 5,
-              tags: ['movie_camera', 'bell', 'tada'],
-              click: checkoutUrl,
-              actions: [{ action: 'view', label: '🎟️ Book on AMC Now', url: checkoutUrl }],
-            }),
-          }).catch(() => {});
-        } catch {}
+        newlyDropped.push(record);
       }
+    }
 
-      saved.push(record);
+    userAlertsMap.forEach((ids, uid) => {
+      pipelineCmds.push(['SADD', `prime-seat:user:${uid}:alerts`, ...ids]);
+    });
+
+    // Execute as a single Upstash HTTP pipeline when available (avoids Vercel 10s timeout on multi-seat watchlists)
+    const pipeResult =
+      typeof redisPipeline === 'function' ? await redisPipeline(pipelineCmds) : null;
+
+    if (!pipeResult) {
+      await Promise.all(
+        saved.map(async (record) => {
+          await redisSet(`prime-seat:alert:${record.id}`, JSON.stringify(record));
+          await redisSAdd(`prime-seat:user:${record.userId}:alerts`, record.id);
+          if (record.status === 'ARMED') {
+            const watchersRaw = await redisGet(`prime-seat:watchers:${record.showtimeId}:${record.seatKey}`);
+            let watchers: string[] = [];
+            if (watchersRaw) {
+              try {
+                watchers = JSON.parse(watchersRaw);
+              } catch {}
+            }
+            if (!watchers.includes(record.id)) {
+              watchers.push(record.id);
+              await redisSet(
+                `prime-seat:watchers:${record.showtimeId}:${record.seatKey}`,
+                JSON.stringify(watchers)
+              );
+            }
+            await redisHSet(
+              `prime-seat:watchers:${record.showtimeId}`,
+              record.seatKey,
+              JSON.stringify({ alertId: record.id, topic: record.topic, userId: record.userId })
+            );
+          }
+        })
+      );
+    }
+
+    // Dispatch instant notifications for any seats already open
+    for (const record of newlyDropped) {
+      const checkoutUrl = `https://www.amctheatres.com/showtimes/${record.showtimeId}/seats`;
+      try {
+        fetch('https://ntfy.sh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: record.topic,
+            title: `⚡ AMC Seat Drop: Row ${record.row}${record.seatNumber} Just Opened!`,
+            message: `Row ${record.row}, Seat ${record.seatNumber} is OPEN for ${record.movieTitle} (${record.showtime}) in ${record.auditoriumName}! Tap to claim now.`,
+            priority: 5,
+            tags: ['movie_camera', 'bell', 'tada'],
+            click: checkoutUrl,
+            actions: [{ action: 'view', label: '🎟️ Book on AMC Now', url: checkoutUrl }],
+          }),
+        }).catch(() => {});
+      } catch {}
     }
 
     return NextResponse.json({ success: true, count: saved.length, alerts: saved });
