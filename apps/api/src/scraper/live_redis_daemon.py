@@ -114,12 +114,10 @@ class LiveRedisDaemon:
         self.target_showtimes = list(target_showtimes) if target_showtimes else []
 
         self._redis_client: Optional[redis.Redis] = None
+        self._last_known_watched: List[str] = []
+        self._redis_outage: bool = False
         if self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://"):
-            try:
-                self._redis_client = redis.from_url(self.redis_url, socket_timeout=5.0)
-                logger.info("⚡ Native Redis client connected to %s", self.redis_url.split("@")[-1])
-            except Exception as e:
-                logger.warning("Could not initialize native Redis client: %s", e)
+            self._connect_native_redis(initial=True)
 
         self.previous_occupied: Dict[str, Set[str]] = {}
         self.showtime_cooldowns: Dict[str, float] = {}
@@ -127,6 +125,28 @@ class LiveRedisDaemon:
         self.is_running = False
         self._session: Optional[StealthBrowserSession] = None
         self._http_client = httpx.AsyncClient(timeout=10.0)
+
+    def _connect_native_redis(self, initial: bool = False) -> bool:
+        """Connects or reconnects the native Redis client cleanly."""
+        if not (self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://")):
+            return False
+        try:
+            client = redis.from_url(self.redis_url, socket_timeout=5.0, socket_connect_timeout=5.0)
+            client.ping()
+            self._redis_client = client
+            self._redis_outage = False
+            if initial:
+                logger.info("⚡ Native Redis client connected to %s", self.redis_url.split("@")[-1])
+            else:
+                logger.info("⚡ Reconnected native Redis client cleanly.")
+            return True
+        except Exception as exc:
+            self._redis_outage = True
+            if initial:
+                logger.warning("Could not initialize native Redis client: %s", exc)
+            else:
+                logger.warning("Redis reconnect failed: %s", exc)
+            return False
 
     def cooldown_remaining(self, showtime_id: str) -> int:
         """Returns remaining 429/WAF cooldown seconds for a showtime, or 0 if clear."""
@@ -227,6 +247,9 @@ class LiveRedisDaemon:
 
     def get_watched_showtimes(self) -> List[str]:
         """Discovers showtimes that currently have active or auto-rearmable alerts in Redis."""
+        if not self._redis_client and (self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://")):
+            self._connect_native_redis(initial=False)
+
         watched: List[str] = []
         if self._redis_client:
             try:
@@ -280,8 +303,23 @@ class LiveRedisDaemon:
                                     watched.append(sid)
                             except Exception:
                                 pass
-            except Exception:
-                pass
+
+                self._redis_outage = False
+                self._last_known_watched = list(watched)
+                return watched
+            except Exception as exc:
+                self._redis_outage = True
+                logger.warning("⚠ Redis error in get_watched_showtimes: %s", exc)
+                # Force fresh reconnect next cycle if connection reset/dropped
+                self._connect_native_redis(initial=False)
+                if self._last_known_watched:
+                    logger.warning(
+                        "⚠ Retaining last known active showtimes during Redis outage: %s",
+                        ", ".join(self._last_known_watched),
+                    )
+                    return list(self._last_known_watched)
+        elif self._last_known_watched:
+            return list(self._last_known_watched)
         return watched
 
     def check_on_demand_queue(self) -> Optional[str]:
@@ -360,7 +398,10 @@ class LiveRedisDaemon:
                     del self.previous_occupied[sid]
 
                 if not cycle_roster:
-                    logger.info("No active alerts set in Redis — skipping AMC scrape this cycle.")
+                    if self._redis_outage:
+                        logger.warning("⚠ Redis unreachable and no cached active alerts yet — retrying next cycle.")
+                    else:
+                        logger.info("No active alerts set in Redis — skipping AMC scrape this cycle.")
 
                 scraped_in_cycle = 0
                 for idx, showtime_id in enumerate(cycle_roster):
