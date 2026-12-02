@@ -48,6 +48,7 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
     occupiedSeats?: number;
     availableSeats?: number;
     auditoriumName?: string;
+    churnModel?: string;
   } | null>(null);
   const retryCount = useRef<number>(0);
 
@@ -83,6 +84,7 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
               occupiedSeats: data.occupiedSeats,
               availableSeats: data.availableSeats,
               auditoriumName: data.auditoriumName,
+              churnModel: data.churnModel,
             });
           }
 

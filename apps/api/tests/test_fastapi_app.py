@@ -279,3 +279,26 @@ def test_seats_ingest_sanitizer_live_enrichment_and_refresh(client: TestClient, 
     missing_res = client.get("/api/v1/seats/149999999")
     assert missing_res.status_code == 404
     assert fake_redis.llen("prime-seat:scrape-queue") == 2
+
+
+def test_shared_api_key_enforcement_when_configured(client: TestClient, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("FASTAPI_API_KEY", "test-secret-key-123")
+
+    # /health stays open for monitoring / tunnel health checks
+    health = client.get("/health")
+    assert health.status_code == 200
+
+    # /api/v1/* requires matching X-PrimeSeat-Key or Bearer token
+    unauth = client.get("/api/v1/daemon/status")
+    assert unauth.status_code == 401
+
+    wrong = client.get("/api/v1/daemon/status", headers={"X-PrimeSeat-Key": "wrong-key"})
+    assert wrong.status_code == 401
+
+    ok_header = client.get("/api/v1/daemon/status", headers={"X-PrimeSeat-Key": "test-secret-key-123"})
+    assert ok_header.status_code == 200
+
+    ok_bearer = client.get(
+        "/api/v1/daemon/status", headers={"Authorization": "Bearer test-secret-key-123"}
+    )
+    assert ok_bearer.status_code == 200

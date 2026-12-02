@@ -437,6 +437,15 @@ export default function Home() {
                       Live AMC Patron Seats ({liveMetadata.availableSeats} Available / {liveMetadata.occupiedSeats} Reserved)
                     </span>
                   )}
+                  {liveMetadata?.churnModel && (
+                    <span
+                      className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/40 flex items-center gap-1"
+                      data-testid="pytorch-churn-badge"
+                      title={`Scored live by FastAPI PyTorch backend (${liveMetadata.churnModel})`}
+                    >
+                      🧠 PyTorch Live ({liveMetadata.churnModel})
+                    </span>
+                  )}
                   {isHydrating && (
                     <span
                       className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-300 border border-sky-500/40 animate-pulse"
