@@ -23,6 +23,18 @@ interface CachedSeatSnapshot {
 
 const snapshotCache = new Map<string, CachedSeatSnapshot>();
 const CACHE_TTL_MS = 15 * 1000;
+const REDIS_FRESHNESS_MS = 90 * 1000; // Re-sniff AMC in background whenever cached Redis snapshot > 90s old
+const enqueueCooldownMap = new Map<string, number>();
+const ENQUEUE_DEBOUNCE_MS = 30 * 1000;
+
+const CAPACITY_LAYOUT_MAP: Record<number, string> = {
+  161: 'tysons-aud-9-dolby',
+  262: 'tysons-aud-11-dolby',
+  350: 'tysons-aud-3-imax',
+  125: 'tysons-aud-2-4dx',
+  180: 'tysons-aud-1-prime',
+  104: 'tysons-aud-6-laser',
+};
 
 function findShowtimeInSchedule(id: string) {
   const dates = (scheduleDb as any).dates || {};
@@ -289,7 +301,11 @@ function hydrateOrUseExactLiveSeats(
     ? redisSnapshot.availableSeatKeys
     : undefined;
 
-  if (rawSeats.length > 0 && rawSeats.length !== layout.totalPhysicalCapacity) {
+  const observedCount = rawSeats.length || Number(redisSnapshot?.totalSeats || 0);
+  const inferredLayoutId = observedCount > 0 ? CAPACITY_LAYOUT_MAP[observedCount] : undefined;
+  const targetLayout = inferredLayoutId ? getAuditoriumLayout(inferredLayoutId) : layout;
+
+  if (rawSeats.length > 0 && rawSeats.length !== targetLayout.totalPhysicalCapacity) {
     let occupiedCount = 0;
     let availableCount = 0;
     const rowSet = Array.from(new Set(rawSeats.map((s: any) => String(s.row || '').toUpperCase()))).sort() as string[];
@@ -353,7 +369,7 @@ function hydrateOrUseExactLiveSeats(
       .map((s: any) => `${s.row}${s.number}`);
   }
 
-  const hyd = hydrateLayoutWithKeys(layout, {
+  const hyd = hydrateLayoutWithKeys(targetLayout, {
     occupiedKeys: resolvedOccupied,
     availableKeys,
     showtimeId,
@@ -363,8 +379,8 @@ function hydrateOrUseExactLiveSeats(
     seats: hyd.seats,
     occupiedCount: hyd.occupiedCount,
     availableCount: hyd.availableCount,
-    totalSeats: layout.totalPhysicalCapacity,
-    auditoriumName: layout.name,
+    totalSeats: targetLayout.totalPhysicalCapacity,
+    auditoriumName: targetLayout.name,
   };
 }
 
@@ -376,6 +392,13 @@ async function enqueueOnDemandScrape(showtimeId: string) {
   if (!/^\d+$/.test(showtimeId)) {
     return;
   }
+
+  const now = Date.now();
+  const lastQueued = enqueueCooldownMap.get(showtimeId);
+  if (lastQueued && now - lastQueued < ENQUEUE_DEBOUNCE_MS) {
+    return;
+  }
+  enqueueCooldownMap.set(showtimeId, now);
 
   // 1. Prefer Upstash HTTPS REST API (port 443)
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
@@ -428,6 +451,13 @@ export async function GET(request: NextRequest) {
   // 2. Check Upstash / Cloud Redis (Autonomous Live Scraping Daemon)
   const redisSnapshot = await fetchFromRedis(showtimeId);
   if (redisSnapshot) {
+    const capturedMs = Date.parse(redisSnapshot.capturedAt || '');
+    const isStaleRedis = !Number.isFinite(capturedMs) || now - capturedMs > REDIS_FRESHNESS_MS;
+    const queuedRefresh = isStaleRedis && /^\d+$/.test(showtimeId);
+    if (queuedRefresh) {
+      enqueueOnDemandScrape(showtimeId).catch(() => {});
+    }
+
     const hyd = hydrateOrUseExactLiveSeats(layout, redisSnapshot, showtimeId);
     const screenFormat = redisSnapshot.screenFormat || layout.screenFormat;
     const enriched = await enrichSeatsWithPyTorchChurn(hyd.seats, {
@@ -440,7 +470,7 @@ export async function GET(request: NextRequest) {
     const payload = {
       showtimeId,
       isLive: true,
-      queuedRefresh: false,
+      queuedRefresh,
       source: 'LIVE_REDIS_DAEMON',
       movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || hyd.auditoriumName,
       auditoriumName: hyd.auditoriumName,
@@ -453,10 +483,12 @@ export async function GET(request: NextRequest) {
       capturedAt: redisSnapshot.capturedAt || new Date().toISOString(),
     };
 
-    snapshotCache.set(showtimeId, {
-      timestamp: now,
-      data: payload,
-    });
+    if (!isStaleRedis) {
+      snapshotCache.set(showtimeId, {
+        timestamp: now,
+        data: payload,
+      });
+    }
 
     return NextResponse.json(
       {

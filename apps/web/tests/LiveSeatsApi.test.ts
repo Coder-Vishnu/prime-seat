@@ -177,4 +177,56 @@ describe('Milestone 10.0 Task 3: Live AMC Seat Hydration API', () => {
       delete process.env.UPSTASH_REDIS_REST_TOKEN;
     }
   });
+
+  it('infers Auditorium 9 (161 seats) from snapshot capacity and enqueues refresh when Redis snapshot is stale (>90s)', async () => {
+    process.env.UPSTASH_REDIS_REST_URL = 'https://mock-redis.upstash.io';
+    process.env.UPSTASH_REDIS_REST_TOKEN = 'mock-token';
+
+    const originalFetch = global.fetch;
+    let queuedScrape = false;
+    const staleTimestamp = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+
+    global.fetch = async (url: any, init?: any) => {
+      const urlStr = String(url);
+      if (urlStr.includes('/lpush/prime-seat:scrape-queue/149101802')) {
+        queuedScrape = true;
+        return new Response(JSON.stringify({ result: 1 }), { status: 200 });
+      }
+      if (urlStr.includes('/get/prime-seat:seats:149101802')) {
+        return new Response(
+          JSON.stringify({
+            result: JSON.stringify({
+              showtimeId: '149101802',
+              movieTitle: 'Focker In-Law',
+              totalSeats: 161,
+              occupiedSeatKeys: ['A10', 'F10', 'G9', 'G10'],
+              capturedAt: staleTimestamp,
+            }),
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        );
+      }
+      return originalFetch(url, init);
+    };
+
+    try {
+      const req = new NextRequest(
+        'http://localhost:3000/api/seats/live?showtimeId=149101802&auditoriumId=tysons-aud-11-dolby'
+      );
+      const res = await GET(req);
+      expect(res.status).toBe(200);
+      const json = await res.json();
+
+      expect(json.source).toBe('LIVE_REDIS_DAEMON');
+      expect(json.totalSeats).toBe(161);
+      expect(json.auditoriumName).toContain('Auditorium 9');
+      expect(json.occupiedSeats).toBe(4);
+      expect(json.queuedRefresh).toBe(true);
+      expect(queuedScrape).toBe(true);
+    } finally {
+      global.fetch = originalFetch;
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    }
+  });
 });
