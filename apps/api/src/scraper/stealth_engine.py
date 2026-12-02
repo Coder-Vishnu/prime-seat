@@ -9,11 +9,14 @@ import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
+from weakref import WeakSet
 from playwright.async_api import (
     Browser,
     BrowserContext,
     Page,
     Response,
+    Route,
     async_playwright,
 )
 from playwright_stealth import Stealth
@@ -38,6 +41,7 @@ class StealthBrowserConfig:
     headless: bool = True
     user_data_dir: Optional[str] = None
     cdp_url: Optional[str] = None
+    block_heavy_assets: bool = True
     user_agent: str = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
         "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -73,6 +77,33 @@ class StealthBrowserSession:
     hardened with browser fingerprint evasion techniques.
     """
 
+    BLOCKED_RESOURCE_TYPES = frozenset({"image", "media", "font"})
+    BLOCKED_TRACKER_DOMAINS = (
+        "google-analytics.com",
+        "googletagmanager.com",
+        "doubleclick.net",
+        "facebook.net",
+        "connect.facebook.net",
+        "hotjar.com",
+        "segment.io",
+        "segment.com",
+        "amplitude.com",
+        "nr-data.net",
+        "newrelic.com",
+        "omtrdc.net",
+        "adobedtm.com",
+        "demdex.net",
+        "quantummetric.com",
+        "fullstory.com",
+        "clarity.ms",
+        "bing.com",
+        "tiktok.com",
+        "snapchat.com",
+        "scorecardresearch.com",
+        "branch.io",
+        "braze.com",
+    )
+
     def __init__(self, config: Optional[StealthBrowserConfig] = None) -> None:
         self.config = config or StealthBrowserConfig()
         self._stealth = Stealth()
@@ -80,6 +111,7 @@ class StealthBrowserSession:
         self._playwright: Any = None
         self._browser: Optional[Browser] = None
         self._context: Optional[BrowserContext] = None
+        self._routed_pages: WeakSet[Page] = WeakSet()
 
     async def __aenter__(self) -> StealthBrowserSession:
         await self.start()
@@ -127,6 +159,47 @@ class StealthBrowserSession:
             ],
         )
 
+    @classmethod
+    def should_abort_request(cls, resource_type: str, url: str) -> bool:
+        """
+        Determines whether an outgoing browser request is non-essential media/font/tracker traffic.
+        Always preserves core HTML/JS/CSS/API calls and Cloudflare challenge/cdn-cgi requests.
+        """
+        lower_url = (url or "").lower()
+        if "/cdn-cgi/" in lower_url:
+            return False
+
+        host = ""
+        try:
+            host = (urlparse(lower_url).hostname or "").lower()
+        except Exception:
+            host = ""
+
+        if host == "challenges.cloudflare.com" or host.endswith(".cloudflare.com") or host == "cloudflare.com":
+            return False
+
+        if (resource_type or "").lower() in cls.BLOCKED_RESOURCE_TYPES:
+            return True
+
+        if host and any(host == dom or host.endswith(f".{dom}") for dom in cls.BLOCKED_TRACKER_DOMAINS):
+            return True
+
+        return False
+
+    async def _handle_route(self, route: Route) -> None:
+        """Aborts non-essential static assets & analytics while passing seatmap traffic through."""
+        req = route.request
+        if self.should_abort_request(req.resource_type, req.url):
+            try:
+                await route.abort()
+            except Exception:
+                pass
+            return
+        try:
+            await route.continue_()
+        except Exception:
+            pass
+
     async def new_page(self) -> Page:
         """Creates and returns a new page within the stealth context."""
         if self._context is None:
@@ -135,6 +208,11 @@ class StealthBrowserSession:
             page = self._context.pages[0]
         else:
             page = await self._context.new_page()
+
+        if self.config.block_heavy_assets and not self.config.cdp_url and page not in self._routed_pages:
+            await page.route("**/*", self._handle_route)
+            self._routed_pages.add(page)
+
         return page
 
     async def navigate_with_clearance(

@@ -26,8 +26,40 @@ def test_stealth_config_defaults():
     assert cfg.viewport_height == 1080
     assert cfg.timeout_ms >= 30000
     assert cfg.locale == "en-US"
+    assert cfg.block_heavy_assets is True
     assert "Sec-Ch-Ua" in cfg.extra_headers
     assert cfg.extra_headers["Upgrade-Insecure-Requests"] == "1"
+
+
+def test_asset_route_filtering_rules():
+    """Verifies images/fonts/media/trackers are aborted while seatmap APIs & Cloudflare clearance pass through."""
+    should_abort = StealthBrowserSession.should_abort_request
+
+    # Aborted heavy/tracker traffic
+    assert should_abort("image", "https://cdn.amctheatres.com/posters/doomsday.jpg") is True
+    assert should_abort("font", "https://www.amctheatres.com/assets/font.woff2") is True
+    assert should_abort("media", "https://www.amctheatres.com/trailers/clip.mp4") is True
+    assert should_abort("script", "https://www.googletagmanager.com/gtag/js?id=G-123") is True
+    assert should_abort("xhr", "https://region1.google-analytics.com/g/collect") is True
+
+    # Allowed essential seatmap & Cloudflare clearance traffic
+    assert should_abort("document", "https://www.amctheatres.com/showtimes/145280219/seats") is False
+    assert should_abort("script", "https://www.amctheatres.com/_next/static/chunks/main.js") is False
+    assert should_abort("xhr", "https://www.amctheatres.com/api/v2/seating-layouts/1201/145280219") is False
+    assert should_abort("fetch", "https://www.amctheatres.com/cdn-cgi/challenge-platform/h/b/orchestrate") is False
+    assert should_abort("image", "https://www.amctheatres.com/cdn-cgi/images/verify.png") is False
+    assert should_abort("script", "https://challenges.cloudflare.com/turnstile/v0/api.js") is False
+
+
+@pytest.mark.asyncio
+async def test_route_filter_attached_once_per_warm_page():
+    """Verifies heavy-asset route interception is attached once per persistent warm tab."""
+    async with StealthBrowserSession(StealthBrowserConfig(headless=True, block_heavy_assets=True)) as session:
+        p1 = await session.new_page()
+        p2 = await session.new_page()
+        assert p1 is p2
+        assert len(session._routed_pages) == 1
+        await p1.close()
 
 
 @pytest.mark.asyncio
