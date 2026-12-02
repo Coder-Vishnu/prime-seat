@@ -41,6 +41,33 @@ async function upstashCommand<T = any>(command: (string | number)[]): Promise<T 
   }
 }
 
+export async function redisPipeline(commands: (string | number)[][]): Promise<any[] | null> {
+  const cfg = getUpstashRestConfig();
+  if (!cfg || commands.length === 0) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const res = await fetch(`${cfg.url}/pipeline`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${cfg.token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commands),
+      signal: controller.signal,
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getRedisClient() {
   if (getUpstashRestConfig()) {
     return null;

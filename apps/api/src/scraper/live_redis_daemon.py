@@ -332,17 +332,22 @@ class LiveRedisDaemon:
         return watched
 
     def check_on_demand_queue(self) -> Optional[str]:
-        """Pops an on-demand requested showtime ID from Redis queue if available."""
-        if self._redis_client:
-            try:
-                item = self._redis_client.rpop("prime-seat:scrape-queue")
-                if item:
-                    val = item.decode("utf-8") if isinstance(item, bytes) else str(item)
-                    val = val.strip()
-                    if val and val.isdigit():
-                        return val
-            except Exception as e:
-                logger.debug("Scrape queue pop: %s", e)
+        """Pops the newest valid numeric showtime ID from the LIFO Redis scrape queue."""
+        if not self._redis_client:
+            return None
+        try:
+            # Prefer LPOP (newest click pushed via LPUSH), draining any stale non-numeric entries
+            pop_fn = getattr(self._redis_client, "lpop", None) or self._redis_client.rpop
+            for _ in range(10):
+                item = pop_fn("prime-seat:scrape-queue")
+                if not item:
+                    break
+                val = item.decode("utf-8") if isinstance(item, bytes) else str(item)
+                val = val.strip()
+                if val and val.isdigit():
+                    return val
+        except Exception as e:
+            logger.debug("Scrape queue pop: %s", e)
         return None
 
     async def start(self) -> None:
@@ -452,7 +457,7 @@ class LiveRedisDaemon:
                 await self.publish_heartbeat(ttl_seconds=heartbeat_ttl, interval_seconds=sleep_secs)
 
                 logger.info("--- [Cycle #%d complete] Sleeping for %ds ---", iteration, sleep_secs)
-                queue_poll_every = 10 if cycle_roster else 15
+                queue_poll_every = 8 if cycle_roster else 10
                 for sleep_idx in range(sleep_secs):
                     if not self.is_running:
                         break
@@ -572,12 +577,21 @@ class LiveRedisDaemon:
                     const label = el.closest('label');
                     const aria = (el.getAttribute('aria-label') || (label ? label.getAttribute('aria-label') : '') || '').trim();
                     const name = el.getAttribute('name') || '';
-                    const disabled = el.disabled || el.getAttribute('aria-disabled') === 'true' || (label && label.className.includes('disabled'));
+                    const cls = ((el.className || '') + ' ' + (label ? (label.className || '') : '')).toLowerCase();
+                    const disabled = (
+                        el.disabled ||
+                        el.getAttribute('aria-disabled') === 'true' ||
+                        cls.includes('disabled') ||
+                        cls.includes('unavailable') ||
+                        cls.includes('occupied') ||
+                        cls.includes('reserved') ||
+                        cls.includes('sold')
+                    );
                     const rect = el.getBoundingClientRect();
                     return {
                         name,
                         aria,
-                        disabled: disabled || aria.toLowerCase().includes('occupied'),
+                        disabled: disabled || aria.toLowerCase().includes('occupied') || aria.toLowerCase().includes('unavailable'),
                         x: Math.round(rect.x),
                         y: Math.round(rect.y)
                     };
@@ -632,7 +646,8 @@ class LiveRedisDaemon:
                 elif "3d" in info_text.lower():
                     screen_format = "REALD_3D"
 
-            seat_pattern = re.compile(r"([A-Z])(\d+)")
+            seat_pattern = re.compile(r"\b([A-Z]{1,2})[- ]?(\d+)\b")
+            row_seat_pattern = re.compile(r"Row\s+([A-Z]{1,2})\s*,?\s*Seat\s+(\d+)", re.IGNORECASE)
             parsed_seats = []
             rows_found = set()
             occupied_keys = []
@@ -641,10 +656,10 @@ class LiveRedisDaemon:
             for item in raw_inputs:
                 aria = item.get("aria", "")
                 name = item.get("name", "")
-                m = seat_pattern.search(name) or seat_pattern.search(aria)
+                m = seat_pattern.search(name) or row_seat_pattern.search(aria) or seat_pattern.search(aria)
                 if not m:
                     continue
-                row = m.group(1)
+                row = m.group(1).upper()
                 num = int(m.group(2))
                 seat_key = f"{row}{num}"
                 rows_found.add(row)
@@ -673,15 +688,23 @@ class LiveRedisDaemon:
             sorted_rows = sorted(rows_found)
             row_to_grid = {r: i for i, r in enumerate(sorted_rows)}
 
-            # Group by row to determine column layout (1 on the right, higher numbers to the left)
+            # Group by row and center shorter rows on the widest row span (1 on right, higher numbers left)
             row_max = {}
+            row_min = {}
             for s in parsed_seats:
-                row_max[s["row"]] = max(row_max.get(s["row"], 0), s["number"])
+                r = s["row"]
+                row_max[r] = max(row_max.get(r, 0), s["number"])
+                row_min[r] = min(row_min.get(r, s["number"]), s["number"])
+
+            global_max_span = max(((row_max[r] - row_min[r] + 1) for r in row_max), default=1)
 
             for s in parsed_seats:
-                s["grid_row"] = row_to_grid[s["row"]]
-                max_num = row_max.get(s["row"], s["number"])
-                s["grid_col"] = max_num - s["number"]
+                r = s["row"]
+                s["grid_row"] = row_to_grid[r]
+                max_num = row_max.get(r, s["number"])
+                row_span = max_num - row_min.get(r, s["number"]) + 1
+                row_offset = max(0, (global_max_span - row_span) // 2)
+                s["grid_col"] = row_offset + (max_num - s["number"])
                 row_idx = s["grid_row"]
                 total_r = len(sorted_rows)
                 is_mid = (total_r >= 4) and (total_r * 0.25 <= row_idx <= total_r * 0.8)

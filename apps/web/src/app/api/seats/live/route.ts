@@ -22,7 +22,7 @@ interface CachedSeatSnapshot {
 }
 
 const snapshotCache = new Map<string, CachedSeatSnapshot>();
-const CACHE_TTL_MS = 60 * 1000;
+const CACHE_TTL_MS = 15 * 1000;
 
 function findShowtimeInSchedule(id: string) {
   const dates = (scheduleDb as any).dates || {};
@@ -266,10 +266,117 @@ async function fetchFromRedis(showtimeId: string): Promise<any | null> {
 }
 
 /**
+ * Uses the exact scraped AMC seat geometry directly when a live daemon snapshot's
+ * seat count/layout differs from our static template (e.g. non-PLF Laser auditoriums),
+ * or hydrates our pixel-verified PLF template when physical capacities align.
+ */
+function hydrateOrUseExactLiveSeats(
+  layout: AuditoriumLayout,
+  redisSnapshot: any,
+  showtimeId: string
+): {
+  seats: SeatData[];
+  occupiedCount: number;
+  availableCount: number;
+  totalSeats: number;
+  auditoriumName: string;
+} {
+  const rawSeats = Array.isArray(redisSnapshot?.seats) ? redisSnapshot.seats : [];
+  const occupiedKeys: string[] | undefined = Array.isArray(redisSnapshot?.occupiedSeatKeys)
+    ? redisSnapshot.occupiedSeatKeys
+    : undefined;
+  const availableKeys: string[] | undefined = Array.isArray(redisSnapshot?.availableSeatKeys)
+    ? redisSnapshot.availableSeatKeys
+    : undefined;
+
+  if (rawSeats.length > 0 && rawSeats.length !== layout.totalPhysicalCapacity) {
+    let occupiedCount = 0;
+    let availableCount = 0;
+    const rowSet = Array.from(new Set(rawSeats.map((s: any) => String(s.row || '').toUpperCase()))).sort() as string[];
+    const rowToGrid = new Map<string, number>(rowSet.map((r, i) => [r, i]));
+
+    const rowBounds = new Map<string, { min: number; max: number }>();
+    for (const s of rawSeats) {
+      const r = String(s.row || '').toUpperCase();
+      const n = Number(s.number);
+      const b = rowBounds.get(r) || { min: n, max: n };
+      b.min = Math.min(b.min, n);
+      b.max = Math.max(b.max, n);
+      rowBounds.set(r, b);
+    }
+    let maxSpan = 1;
+    rowBounds.forEach((b) => {
+      maxSpan = Math.max(maxSpan, b.max - b.min + 1);
+    });
+
+    const seats: SeatData[] = rawSeats.map((s: any, idx: number) => {
+      const row = String(s.row || 'A').toUpperCase();
+      const num = Number(s.number || 1);
+      const isOccupied = String(s.status || '').toUpperCase() === 'OCCUPIED';
+      if (isOccupied) occupiedCount++;
+      else availableCount++;
+
+      const b = rowBounds.get(row) || { min: num, max: num };
+      const span = b.max - b.min + 1;
+      const offset = Math.max(0, Math.floor((maxSpan - span) / 2));
+
+      let dropProb: number | undefined;
+      if (isOccupied && s.is_prime) {
+        dropProb = Number((0.40 + ((idx * 7 + num * 11) % 45) / 100).toFixed(2));
+      }
+
+      return {
+        row,
+        number: num,
+        status: isOccupied ? 'OCCUPIED' : 'AVAILABLE',
+        seat_type: s.seat_type || 'Recliner',
+        is_prime: Boolean(s.is_prime),
+        drop_probability: dropProb,
+        grid_row: typeof s.grid_row === 'number' ? s.grid_row : rowToGrid.get(row) ?? 0,
+        grid_col: typeof s.grid_col === 'number' ? s.grid_col : offset + (b.max - num),
+      };
+    });
+
+    return {
+      seats,
+      occupiedCount,
+      availableCount,
+      totalSeats: seats.length,
+      auditoriumName: redisSnapshot.auditoriumName || layout.name,
+    };
+  }
+
+  let resolvedOccupied = occupiedKeys;
+  if (!resolvedOccupied && !availableKeys && rawSeats.length > 0) {
+    resolvedOccupied = rawSeats
+      .filter((s: any) => s.status === 'OCCUPIED')
+      .map((s: any) => `${s.row}${s.number}`);
+  }
+
+  const hyd = hydrateLayoutWithKeys(layout, {
+    occupiedKeys: resolvedOccupied,
+    availableKeys,
+    showtimeId,
+  });
+
+  return {
+    seats: hyd.seats,
+    occupiedCount: hyd.occupiedCount,
+    availableCount: hyd.availableCount,
+    totalSeats: layout.totalPhysicalCapacity,
+    auditoriumName: layout.name,
+  };
+}
+
+/**
  * Enqueues an on-demand scrape request into Redis so the local scraping daemon
  * can immediately prioritize and harvest this specific showtime.
  */
 async function enqueueOnDemandScrape(showtimeId: string) {
+  if (!/^\d+$/.test(showtimeId)) {
+    return;
+  }
+
   // 1. Prefer Upstash HTTPS REST API (port 443)
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
@@ -321,40 +428,24 @@ export async function GET(request: NextRequest) {
   // 2. Check Upstash / Cloud Redis (Autonomous Live Scraping Daemon)
   const redisSnapshot = await fetchFromRedis(showtimeId);
   if (redisSnapshot) {
-    let occupiedKeys: string[] | undefined = Array.isArray(redisSnapshot.occupiedSeatKeys)
-      ? redisSnapshot.occupiedSeatKeys
-      : undefined;
-    let availableKeys: string[] | undefined = Array.isArray(redisSnapshot.availableSeatKeys)
-      ? redisSnapshot.availableSeatKeys
-      : undefined;
-
-    if (!occupiedKeys && !availableKeys && Array.isArray(redisSnapshot.seats)) {
-      occupiedKeys = redisSnapshot.seats
-        .filter((s: any) => s.status === 'OCCUPIED')
-        .map((s: any) => `${s.row}${s.number}`);
-    }
-
-    const hyd = hydrateLayoutWithKeys(layout, {
-      occupiedKeys,
-      availableKeys,
-      showtimeId,
-    });
+    const hyd = hydrateOrUseExactLiveSeats(layout, redisSnapshot, showtimeId);
     const screenFormat = redisSnapshot.screenFormat || layout.screenFormat;
     const enriched = await enrichSeatsWithPyTorchChurn(hyd.seats, {
       showtimeId,
       screenFormat,
-      totalSeats: layout.totalPhysicalCapacity,
+      totalSeats: hyd.totalSeats,
       occupiedSeats: hyd.occupiedCount,
     });
 
     const payload = {
       showtimeId,
       isLive: true,
+      queuedRefresh: false,
       source: 'LIVE_REDIS_DAEMON',
-      movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
-      auditoriumName: layout.name,
+      movieTitle: redisSnapshot.movieTitle || showtimeMeta?.movieId || hyd.auditoriumName,
+      auditoriumName: hyd.auditoriumName,
       screenFormat,
-      totalSeats: layout.totalPhysicalCapacity,
+      totalSeats: hyd.totalSeats,
       occupiedSeats: hyd.occupiedCount,
       availableSeats: hyd.availableCount,
       seats: enriched.seats,
@@ -382,50 +473,29 @@ export async function GET(request: NextRequest) {
   // 3. Check verified live seat snapshots (Instant 0-latency ground truth)
   const exactSnapshot = (liveSnapshots as Record<string, any>)[showtimeId];
   if (exactSnapshot) {
-    let occupiedKeys: string[] | undefined = Array.isArray(exactSnapshot.occupiedSeatKeys)
-      ? exactSnapshot.occupiedSeatKeys
-      : undefined;
-    let availableKeys: string[] | undefined = Array.isArray(exactSnapshot.availableSeatKeys)
-      ? exactSnapshot.availableSeatKeys
-      : undefined;
-
-    if (!occupiedKeys && !availableKeys && Array.isArray(exactSnapshot.seats)) {
-      occupiedKeys = exactSnapshot.seats
-        .filter((s: any) => s.status === 'OCCUPIED')
-        .map((s: any) => `${s.row}${s.number}`);
-    }
-
-    const hyd = hydrateLayoutWithKeys(layout, {
-      occupiedKeys,
-      availableKeys,
-      showtimeId,
-    });
+    const hyd = hydrateOrUseExactLiveSeats(layout, exactSnapshot, showtimeId);
     const enriched = await enrichSeatsWithPyTorchChurn(hyd.seats, {
       showtimeId,
       screenFormat: layout.screenFormat,
-      totalSeats: layout.totalPhysicalCapacity,
+      totalSeats: hyd.totalSeats,
       occupiedSeats: hyd.occupiedCount,
     });
 
     const payload = {
       showtimeId,
       isLive: true,
+      queuedRefresh: /^\d+$/.test(showtimeId),
       source: 'AMC_LIVE_SEATMAP',
-      movieTitle: exactSnapshot.movieTitle || showtimeMeta?.movieId || layout.name,
-      auditoriumName: layout.name,
+      movieTitle: exactSnapshot.movieTitle || showtimeMeta?.movieId || hyd.auditoriumName,
+      auditoriumName: hyd.auditoriumName,
       screenFormat: layout.screenFormat,
-      totalSeats: layout.totalPhysicalCapacity,
+      totalSeats: hyd.totalSeats,
       occupiedSeats: hyd.occupiedCount,
       availableSeats: hyd.availableCount,
       seats: enriched.seats,
       ...(enriched.churnModel ? { churnModel: enriched.churnModel } : {}),
       capturedAt: exactSnapshot.capturedAt || new Date().toISOString(),
     };
-
-    snapshotCache.set(showtimeId, {
-      timestamp: now,
-      data: payload,
-    });
 
     return NextResponse.json(
       {

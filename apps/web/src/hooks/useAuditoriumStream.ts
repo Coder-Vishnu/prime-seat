@@ -60,7 +60,7 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
     let active = true;
     let pollTimer: ReturnType<typeof setTimeout> | undefined;
     let pollCount = 0;
-    const MAX_POLLS = 6; // Poll up to 6 times (~9 seconds total)
+    const MAX_POLLS = 14; // Poll up to 14 times (~21s total so live daemon scrape completes)
 
     setIsHydrating(true);
 
@@ -86,8 +86,8 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
             });
           }
 
-          // If not yet live from the daemon, continue polling every 1.5s until live or timeout
-          if (!data.isLive && pollCount < MAX_POLLS) {
+          // Continue polling every 1.5s until fresh live daemon data arrives or timeout
+          if ((!data.isLive || data.queuedRefresh) && pollCount < MAX_POLLS) {
             pollCount++;
             pollTimer = setTimeout(fetchLiveSeats, 1500);
           } else {

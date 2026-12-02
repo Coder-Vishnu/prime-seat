@@ -50,6 +50,7 @@ vi.mock('@/lib/redis', () => ({
     if (mockHashes.has(key)) mockHashes.get(key)!.delete(field);
     return true;
   }),
+  redisPipeline: vi.fn(async () => null),
 }));
 
 describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
