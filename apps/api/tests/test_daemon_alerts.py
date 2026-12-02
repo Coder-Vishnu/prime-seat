@@ -170,18 +170,22 @@ def test_adaptive_cycle_pacing_scales_for_multiple_showtimes(monkeypatch):
         assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909"]) == 330
         assert daemon.compute_cycle_sleep_seconds(["145280219", "148737909", "999999999"]) == 360
 
-        # Showtime-horizon scaling (3h, 12h, 48h, 200h)
+        # Showtime-horizon scaling (3h, 12h, 48h, 120h=5d, 200h=>7d)
         m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 2.0))
         assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 90
         m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 12.0))
         assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 120
         m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 48.0))
         assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 180
-        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 200.0))
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 120.0))
         assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 300
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 200.0))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 720
 
-        # Overnight quiet hours slow distant showtimes to 600s but keep urgent (<6h) fast
+        # Overnight quiet hours slow 3-7d showtimes to 600s, preserve 720s for >7d, and keep urgent (<6h) fast
         m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._current_local_hour", staticmethod(lambda: 3))
+        assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 720
+        m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 120.0))
         assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 600
         m.setattr("scraper.live_redis_daemon.LiveRedisDaemon._hours_until_showtime", staticmethod(lambda _sid: 2.0))
         assert daemon.compute_cycle_sleep_seconds(["145280219"]) == 90

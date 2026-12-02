@@ -235,6 +235,11 @@ class LiveRedisDaemon:
                 base = 120.0
             elif min_hours is not None and min_hours <= 72.0:
                 base = 180.0
+            elif min_hours is not None and min_hours <= 168.0:
+                base = 300.0
+            elif min_hours is not None:
+                # Showtime > 7 days out: poll every ~12m (10-14m jittered) to protect IP quota for final 72h
+                base = 720.0
             else:
                 base = 300.0
 
@@ -359,7 +364,7 @@ class LiveRedisDaemon:
             else "Active Redis Watchers Only (no background showtimes)"
         )
         interval_label = (
-            "Adaptive (90s-300s daytime / 600s overnight + jitter, anti-429)"
+            "Adaptive (90s-300s <=7d / 720s >7d / 600s+ overnight + jitter, anti-429)"
             if self.adaptive_mode
             else f"{self.poll_interval} seconds (±15% jitter)"
         )
@@ -376,6 +381,7 @@ class LiveRedisDaemon:
             headless=True,
             timeout_ms=35000,
             cdp_url=self.cdp_url if self.cdp_url else None,
+            block_heavy_assets=True,
         )
         self._session = StealthBrowserSession(config=config)
         await self._session.start()
