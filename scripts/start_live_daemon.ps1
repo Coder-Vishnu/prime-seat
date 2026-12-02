@@ -27,9 +27,15 @@ Write-Host "Mobile Alert Channel: https://ntfy.sh/$Topic" -ForegroundColor Yello
 Write-Host "Press Ctrl+C at any time to stop the daemon.`n" -ForegroundColor DarkGray
 
 $DaemonScript = Join-Path $RepoRoot "apps\api\src\scraper\live_redis_daemon.py"
-$DaemonArgs = @($DaemonScript, "--redis-url", $RedisUrl, "--redis-token", $RedisToken, "--topic", $Topic)
+$DaemonArgs = @($DaemonScript, "--topic", $Topic)
 if ($Interval -gt 0) {
     $DaemonArgs += @("--interval", $Interval)
+}
+if (-not [string]::IsNullOrWhiteSpace($RedisUrl)) {
+    $DaemonArgs += @("--redis-url", $RedisUrl)
+}
+if (-not [string]::IsNullOrWhiteSpace($RedisToken)) {
+    $DaemonArgs += @("--redis-token", $RedisToken)
 }
 
 & $PythonExe @DaemonArgs

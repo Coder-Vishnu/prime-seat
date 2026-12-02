@@ -66,15 +66,7 @@ export async function POST(request: NextRequest) {
       capturedAt: new Date().toISOString(),
     };
 
-    // 1. Write to Native Redis
-    const client = await getRedisClient();
-    if (client && client.isOpen) {
-      await client.set(`prime-seat:seats:${showtimeId}`, JSON.stringify(payload), {
-        EX: 7200, // 2-hour TTL
-      });
-    }
-
-    // 2. Fallback to Upstash REST API if configured
+    // 1. Prefer Upstash HTTPS REST API (port 443, firewall-safe)
     const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
     const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
     if (url && token && !url.includes('[SENSITIVE]')) {
@@ -86,6 +78,14 @@ export async function POST(request: NextRequest) {
         });
       } catch (e) {
         console.warn('REST API ingest fallback error:', e);
+      }
+    } else {
+      // 2. Native Redis fallback
+      const client = await getRedisClient();
+      if (client && client.isOpen) {
+        await client.set(`prime-seat:seats:${showtimeId}`, JSON.stringify(payload), {
+          EX: 7200, // 2-hour TTL
+        });
       }
     }
 

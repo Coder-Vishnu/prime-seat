@@ -229,3 +229,22 @@ def test_exponential_cooldown_and_retry_after(monkeypatch):
     daemon.record_success("145280219")
     assert daemon.cooldown_remaining("145280219") == 0
     assert daemon.record_rate_limit("145280219") == 910
+
+
+def test_retains_last_known_watched_during_redis_outage(monkeypatch):
+    daemon = _make_clean_daemon(monkeypatch)
+    fake_redis = InMemoryRedis()
+    fake_redis.hset("prime-seat:watchers:145280219", "E9", '{"alertId":"a1"}')
+    daemon._redis_client = fake_redis
+
+    # Initial healthy poll caches the active showtime
+    assert daemon.get_watched_showtimes() == ["145280219"]
+    assert daemon._redis_outage is False
+
+    # Simulate sudden ConnectionResetError from Redis Cloud -> must retain 145280219!
+    def _broken_keys(_pattern):
+        raise ConnectionResetError("WinError 10054")
+
+    monkeypatch.setattr(fake_redis, "keys", _broken_keys)
+    assert daemon.get_watched_showtimes() == ["145280219"]
+    assert daemon._redis_outage is True
