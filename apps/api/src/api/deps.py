@@ -10,13 +10,9 @@ from functools import lru_cache
 from typing import Any, Dict, Optional
 from fastapi import HTTPException, Request, status
 
-try:
-    import redis as redis_lib
-except ImportError:
-    redis_lib = None  # type: ignore
-
 from analytics.baseline import load_or_create_baseline_model
 from analytics.model import SeatChurnClassifier
+from redis_bridge import create_redis_client_from_env, resolve_redis_config
 from scraper.live_redis_daemon import load_env_local
 
 logger = logging.getLogger("PrimeSeatAPI.Deps")
@@ -28,30 +24,28 @@ def get_settings() -> Dict[str, str]:
     import os
 
     env = load_env_local()
+    rest_url, rest_token, native_url = resolve_redis_config(env_vars=env)
     return {
-        "redis_url": (
-            os.getenv("REDIS_URL")
-            or env.get("REDIS_URL")
-            or os.getenv("UPSTASH_REDIS_REST_URL")
-            or env.get("UPSTASH_REDIS_REST_URL")
-            or ""
-        ).rstrip("/"),
+        "redis_url": rest_url or native_url,
+        "rest_url": rest_url,
+        "rest_token": rest_token,
+        "native_redis_url": native_url,
         "ntfy_topic": os.getenv("NTFY_TOPIC") or env.get("NTFY_TOPIC") or "prime-seat-tysons-vishnu",
         "cors_origins": os.getenv("CORS_ORIGINS") or "http://localhost:3000,http://127.0.0.1:3000",
     }
 
 
 def create_redis_client() -> Optional[Any]:
-    """Creates a Redis client if REDIS_URL is configured."""
+    """Creates a Redis client (preferring Upstash HTTPS REST port 443, then native Redis)."""
     settings = get_settings()
-    redis_url = settings["redis_url"]
-    if not redis_url or not (redis_url.startswith("redis://") or redis_url.startswith("rediss://")):
-        return None
-    if redis_lib is None:
-        return None
     try:
-        client = redis_lib.from_url(redis_url, socket_timeout=5.0)
-        client.ping()
+        client, transport = create_redis_client_from_env(
+            redis_url=settings["native_redis_url"],
+            rest_url=settings["rest_url"],
+            rest_token=settings["rest_token"],
+        )
+        if client is not None:
+            logger.info("FastAPI Redis connected via %s", transport)
         return client
     except Exception as exc:
         logger.warning("Redis connection failed during startup: %s", exc)

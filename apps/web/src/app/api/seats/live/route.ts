@@ -218,29 +218,17 @@ async function getRedisClient() {
 
 /**
  * Fetches real-time seat snapshot published by the background scraper daemon from Redis.
+ * Prioritizes Upstash HTTPS REST (port 443, firewall-safe) before native REDIS_URL.
  */
 async function fetchFromRedis(showtimeId: string): Promise<any | null> {
-  // 1. Direct Redis connection via REDIS_URL
-  try {
-    const client = await getRedisClient();
-    if (client && client.isOpen) {
-      const val = await client.get(`prime-seat:seats:${showtimeId}`);
-      if (val) {
-        return typeof val === 'string' ? JSON.parse(val) : val;
-      }
-    }
-  } catch (err) {
-    console.warn('[LiveSeatsApi] Redis client query error:', err);
-  }
-
-  // 2. Fallback to Upstash REST API if configured
+  // 1. Upstash HTTPS REST API (port 443, immune to campus/public Wi-Fi blocks)
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 
   if (url && token && !url.includes('[SENSITIVE]')) {
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1200);
+      const timeoutId = setTimeout(() => controller.abort(), 1500);
 
       const redisRes = await fetch(`${url.replace(/\/$/, '')}/get/prime-seat:seats:${showtimeId}`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -254,10 +242,24 @@ async function fetchFromRedis(showtimeId: string): Promise<any | null> {
         if (data && data.result) {
           return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
         }
+        return null;
       }
     } catch (err) {
       console.warn('[LiveSeatsApi] Upstash Redis read error:', err);
     }
+  }
+
+  // 2. Fallback to Direct Redis connection via REDIS_URL
+  try {
+    const client = await getRedisClient();
+    if (client && client.isOpen) {
+      const val = await client.get(`prime-seat:seats:${showtimeId}`);
+      if (val) {
+        return typeof val === 'string' ? JSON.parse(val) : val;
+      }
+    }
+  } catch (err) {
+    console.warn('[LiveSeatsApi] Redis client query error:', err);
   }
 
   return null;
@@ -268,16 +270,7 @@ async function fetchFromRedis(showtimeId: string): Promise<any | null> {
  * can immediately prioritize and harvest this specific showtime.
  */
 async function enqueueOnDemandScrape(showtimeId: string) {
-  try {
-    const client = await getRedisClient();
-    if (client && client.isOpen) {
-      await client.lPush('prime-seat:scrape-queue', showtimeId);
-    }
-  } catch {
-    // Non-blocking fallback
-  }
-
-  // Upstash REST API fallback for serverless environments
+  // 1. Prefer Upstash HTTPS REST API (port 443)
   const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
   if (url && token && !url.includes('[SENSITIVE]')) {
@@ -286,7 +279,18 @@ async function enqueueOnDemandScrape(showtimeId: string) {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
+      return;
     } catch {}
+  }
+
+  // 2. Fallback to native Redis client
+  try {
+    const client = await getRedisClient();
+    if (client && client.isOpen) {
+      await client.lPush('prime-seat:scrape-queue', showtimeId);
+    }
+  } catch {
+    // Non-blocking fallback
   }
 }
 

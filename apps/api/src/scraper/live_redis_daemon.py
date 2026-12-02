@@ -41,6 +41,7 @@ ENV_LOCAL_PATH = REPO_ROOT / "apps" / "web" / ".env.local"
 
 # Add scraper path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from redis_bridge import create_redis_client_from_env, resolve_redis_config
 from scraper.stealth_engine import StealthBrowserSession, StealthBrowserConfig
 
 
@@ -88,35 +89,30 @@ class LiveRedisDaemon:
         cdp_url: Optional[str] = None,
     ):
         env = load_env_local()
+        self._env = env
         self.cdp_url = cdp_url or os.getenv("CHROME_CDP_URL") or env.get("CHROME_CDP_URL") or ""
-        self.redis_url = (
-            redis_url
-            or os.getenv("REDIS_URL")
-            or env.get("REDIS_URL")
-            or os.getenv("UPSTASH_REDIS_REST_URL")
-            or os.getenv("KV_REST_API_URL")
-            or env.get("UPSTASH_REDIS_REST_URL")
-            or env.get("KV_REST_API_URL")
-            or ""
-        ).rstrip("/")
-        self.redis_token = (
-            redis_token
-            or os.getenv("UPSTASH_REDIS_REST_TOKEN")
-            or os.getenv("KV_REST_API_TOKEN")
-            or env.get("UPSTASH_REDIS_REST_TOKEN")
-            or env.get("KV_REST_API_TOKEN")
-            or ""
+        rest_url, rest_token, native_url = resolve_redis_config(
+            redis_url=redis_url or "",
+            rest_url="",
+            rest_token=redis_token or "",
+            env_vars=env,
         )
+        self.rest_url = rest_url
+        self.redis_token = rest_token
+        self.native_redis_url = native_url
+        # Prefer Upstash HTTPS REST (port 443) for banner & fallback, else native Redis URI
+        self.redis_url = rest_url or native_url
         self.adaptive_mode = poll_interval is None
         self.poll_interval = int(poll_interval) if poll_interval is not None else 300
         self.ntfy_topic = ntfy_topic or env.get("NTFY_TOPIC", "prime-seat-tysons-vishnu")
         # Strictly monitor only explicitly requested showtimes (if passed via CLI) + active Redis alerts
         self.target_showtimes = list(target_showtimes) if target_showtimes else []
 
-        self._redis_client: Optional[redis.Redis] = None
+        self._redis_client: Optional[Any] = None
+        self._redis_transport: str = "unconfigured"
         self._last_known_watched: List[str] = []
         self._redis_outage: bool = False
-        if self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://"):
+        if self._has_redis_config():
             self._connect_native_redis(initial=True)
 
         self.previous_occupied: Dict[str, Set[str]] = {}
@@ -126,24 +122,34 @@ class LiveRedisDaemon:
         self._session: Optional[StealthBrowserSession] = None
         self._http_client = httpx.AsyncClient(timeout=10.0)
 
+    def _has_redis_config(self) -> bool:
+        return bool((self.rest_url.startswith("http") and self.redis_token) or self.native_redis_url.startswith(("redis://", "rediss://")))
+
     def _connect_native_redis(self, initial: bool = False) -> bool:
-        """Connects or reconnects the native Redis client cleanly."""
-        if not (self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://")):
+        """Connects or reconnects Redis (Upstash HTTPS REST port 443 preferred, native fallback)."""
+        if not self._has_redis_config():
             return False
         try:
-            client = redis.from_url(self.redis_url, socket_timeout=5.0, socket_connect_timeout=5.0)
-            client.ping()
+            client, transport = create_redis_client_from_env(
+                redis_url=self.native_redis_url,
+                rest_url=self.rest_url,
+                rest_token=self.redis_token,
+                env_vars=self._env,
+            )
+            if client is None:
+                return False
             self._redis_client = client
+            self._redis_transport = transport
             self._redis_outage = False
             if initial:
-                logger.info("⚡ Native Redis client connected to %s", self.redis_url.split("@")[-1])
+                logger.info("⚡ Redis client connected via %s", transport)
             else:
-                logger.info("⚡ Reconnected native Redis client cleanly.")
+                logger.info("⚡ Reconnected Redis client cleanly (%s).", transport)
             return True
         except Exception as exc:
             self._redis_outage = True
             if initial:
-                logger.warning("Could not initialize native Redis client: %s", exc)
+                logger.warning("Could not initialize Redis client: %s", exc)
             else:
                 logger.warning("Redis reconnect failed: %s", exc)
             return False
@@ -247,7 +253,7 @@ class LiveRedisDaemon:
 
     def get_watched_showtimes(self) -> List[str]:
         """Discovers showtimes that currently have active or auto-rearmable alerts in Redis."""
-        if not self._redis_client and (self.redis_url.startswith("redis://") or self.redis_url.startswith("rediss://")):
+        if not self._redis_client and self._has_redis_config():
             self._connect_native_redis(initial=False)
 
         watched: List[str] = []
@@ -773,14 +779,14 @@ class LiveRedisDaemon:
         key = f"prime-seat:seats:{showtime_id}"
         body = json.dumps(payload)
 
-        # 1. Native Redis Client (REDIS_URL / rediss://)
+        # 1. Unified Redis Client (Upstash HTTPS REST port 443 or native rediss://)
         if self._redis_client:
             try:
                 self._redis_client.set(key, body, ex=7200)
-                logger.info("⚡ Synced to Redis via TLS connection: key='%s'", key)
+                logger.info("⚡ Synced to Redis (%s): key='%s'", self._redis_transport, key)
                 return
             except Exception as exc:
-                logger.error("Native Redis set error: %s", exc)
+                logger.error("Redis set error: %s", exc)
 
         # 2. Upstash REST API
         if self.redis_url.startswith("http") and self.redis_token:
