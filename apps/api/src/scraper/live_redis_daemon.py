@@ -19,7 +19,7 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 import httpx
 import redis
@@ -75,6 +75,256 @@ def load_env_local() -> Dict[str, str]:
                     k, v = line.split("=", 1)
                     env_vars[k.strip()] = v.strip().strip("'\"")
     return env_vars
+
+
+_SEAT_KEY_RE = re.compile(r"^([A-Za-z]+)-?(\d+)$")
+
+
+def parse_seat_key(seat_key: str) -> Optional[Tuple[str, int]]:
+    """Parses seat keys like 'F10' or 'F-10' into canonical (row, seat_number)."""
+    match = _SEAT_KEY_RE.match(str(seat_key or "").strip().upper())
+    if not match:
+        return None
+    return match.group(1), int(match.group(2))
+
+
+def normalize_seat_key(seat_key: str) -> str:
+    """Returns canonical seat key like 'F10' without dashes."""
+    parsed = parse_seat_key(seat_key)
+    if parsed:
+        return f"{parsed[0]}{parsed[1]}"
+    return str(seat_key or "").replace("-", "").strip().upper()
+
+
+def sort_seat_keys(seat_keys: Iterable[str]) -> List[str]:
+    """Deduplicates and sorts seat keys naturally by (row, seat_number)."""
+    seen: Set[str] = set()
+    parsed_items: List[Tuple[Tuple[int, str, int], str]] = []
+    for raw in seat_keys:
+        norm = normalize_seat_key(raw)
+        if not norm or norm in seen:
+            continue
+        seen.add(norm)
+        parsed = parse_seat_key(norm)
+        if parsed:
+            parsed_items.append(((0, parsed[0], parsed[1]), norm))
+        else:
+            parsed_items.append(((1, norm, 0), norm))
+    parsed_items.sort(key=lambda item: item[0])
+    return [item[1] for item in parsed_items]
+
+
+def _compute_typical_seat_dx(row_seats_map: Dict[str, List[Dict[str, Any]]]) -> float:
+    """Computes median horizontal pixel spacing between consecutive adjacent seats."""
+    gaps: List[float] = []
+    for seats in row_seats_map.values():
+        for idx in range(len(seats) - 1):
+            a, b = seats[idx], seats[idx + 1]
+            if abs(int(b["number"]) - int(a["number"])) != 1:
+                continue
+            xa = float(a.get("x") or 0)
+            xb = float(b.get("x") or 0)
+            dx = abs(xb - xa)
+            if dx > 0:
+                gaps.append(dx)
+    if not gaps:
+        return 0.0
+    gaps.sort()
+    return gaps[len(gaps) // 2]
+
+
+def find_adjacent_seat_groups(
+    open_seat_keys: Iterable[str],
+    parsed_seats: Optional[List[Dict[str, Any]]] = None,
+) -> List[List[str]]:
+    """
+    Groups open watched seats into maximal physically side-by-side runs (length >= 2)
+    within each row, respecting seatmap gaps and aisles when DOM layout is provided.
+    Sorted largest group first.
+    """
+    open_set = {normalize_seat_key(k) for k in open_seat_keys if normalize_seat_key(k)}
+    if len(open_set) < 2:
+        return []
+
+    runs: List[List[str]] = []
+
+    if parsed_seats:
+        row_seats_map: Dict[str, List[Dict[str, Any]]] = {}
+        for seat in parsed_seats:
+            row = str(seat.get("row") or "").strip().upper()
+            try:
+                num = int(seat.get("number"))
+            except (TypeError, ValueError):
+                continue
+            if not row:
+                continue
+            row_seats_map.setdefault(row, []).append({**seat, "row": row, "number": num})
+
+        for row in row_seats_map:
+            row_seats_map[row].sort(key=lambda s: int(s["number"]))
+
+        typical_dx = _compute_typical_seat_dx(row_seats_map)
+        max_adj_dx = typical_dx * 1.65 if typical_dx > 0 else None
+
+        for row in sorted(row_seats_map.keys()):
+            seats = row_seats_map[row]
+            current_run: List[str] = []
+            prev_idx = -10
+            prev_seat: Optional[Dict[str, Any]] = None
+
+            for idx, seat in enumerate(seats):
+                key = f"{row}{seat['number']}"
+                if key not in open_set:
+                    if len(current_run) >= 2:
+                        runs.append(current_run)
+                    current_run = []
+                    continue
+
+                can_extend = False
+                if current_run and prev_seat is not None and idx == prev_idx + 1:
+                    if max_adj_dx is not None:
+                        dx = abs(float(seat.get("x") or 0) - float(prev_seat.get("x") or 0))
+                        can_extend = dx <= max_adj_dx
+                    else:
+                        can_extend = abs(int(seat["number"]) - int(prev_seat["number"])) == 1
+
+                if can_extend:
+                    current_run.append(key)
+                else:
+                    if len(current_run) >= 2:
+                        runs.append(current_run)
+                    current_run = [key]
+
+                prev_idx = idx
+                prev_seat = seat
+
+            if len(current_run) >= 2:
+                runs.append(current_run)
+    else:
+        by_row: Dict[str, List[int]] = {}
+        for key in open_set:
+            parsed = parse_seat_key(key)
+            if parsed:
+                by_row.setdefault(parsed[0], []).append(parsed[1])
+
+        for row in sorted(by_row.keys()):
+            nums = sorted(set(by_row[row]))
+            current_run = []
+            prev_num: Optional[int] = None
+            for num in nums:
+                key = f"{row}{num}"
+                if current_run and prev_num is not None and num == prev_num + 1:
+                    current_run.append(key)
+                else:
+                    if len(current_run) >= 2:
+                        runs.append(current_run)
+                    current_run = [key]
+                prev_num = num
+            if len(current_run) >= 2:
+                runs.append(current_run)
+
+    runs.sort(key=lambda r: (-len(r), parse_seat_key(r[0]) or ("Z", 9999)))
+    return runs
+
+
+def format_seat_range(run: List[str]) -> str:
+    """Formats a contiguous run like ['F9', 'F10', 'F11'] as 'F9-F11'."""
+    if not run:
+        return ""
+    if len(run) == 1:
+        return run[0]
+    return f"{run[0]}-{run[-1]}"
+
+
+def _describe_adjacent_group_size(count: int) -> str:
+    if count == 2:
+        return "PAIR (2 together)"
+    if count <= 10:
+        return f"GROUP OF {count} together"
+    return f"BULK GROUP ({count} together)"
+
+
+def build_seat_highlight_notification(
+    movie_title: str,
+    newly_dropped: List[str],
+    open_pool: List[str],
+    parsed_seats: Optional[List[Dict[str, Any]]] = None,
+    max_highlight_count: int = 10,
+) -> Tuple[str, str, List[str]]:
+    """
+    Builds Singles + Group Highlights push payload:
+      1. Single seat drop -> crisp classic single-seat drop alert
+      2. Scattered 2..10+ open seats -> consolidated multi-seat alert
+      3. Side-by-side 2..10+ adjacent seats -> priority pair/group banner
+    """
+    sorted_dropped = sort_seat_keys(newly_dropped)
+    sorted_open = sort_seat_keys(open_pool or sorted_dropped)
+    adjacent_runs = find_adjacent_seat_groups(sorted_open, parsed_seats=parsed_seats)
+    timestamp = datetime.now(timezone.utc).strftime("%I:%M %p UTC")
+
+    if adjacent_runs:
+        top = adjacent_runs[0]
+        top_size = len(top)
+        top_label = format_seat_range(top)
+        kind = _describe_adjacent_group_size(top_size)
+        extra_groups = len(adjacent_runs) - 1
+        extra_suffix = (
+            f" (+{extra_groups} more group{'s' if extra_groups > 1 else ''})" if extra_groups > 0 else ""
+        )
+        title = f"🔥 {kind} open: {top_label}{extra_suffix}!"
+
+        group_lines = [
+            f"{format_seat_range(run)} ({_describe_adjacent_group_size(len(run))})"
+            for run in adjacent_runs
+        ]
+        adjacent_total = sum(len(r) for r in adjacent_runs)
+        lines = [
+            "🔥 SIDE-BY-SIDE SEATS OPEN!",
+            "",
+            f"Movie: {movie_title}",
+            f"Side-by-Side: {', '.join(group_lines)}",
+        ]
+        if len(sorted_open) > adjacent_total:
+            lines.append(f"All Watched Open ({len(sorted_open)}): {', '.join(sorted_open)}")
+        lines.extend(
+            [
+                f"Just Dropped: {', '.join(sorted_dropped)}",
+                "Location: AMC Tysons Corner 16",
+                f"Time: {timestamp}",
+            ]
+        )
+        return title, "\n".join(lines), ["fire", "movie_camera", "tada"]
+
+    if len(sorted_open) >= 2:
+        count = len(sorted_open)
+        count_label = f"{count}" if count <= max_highlight_count else f"{max_highlight_count}+ ({count})"
+        preview = ", ".join(sorted_open[:6])
+        if count > 6:
+            preview = f"{preview} +{count - 6} more"
+        title = f"🎯 {count_label} WATCHED SEATS OPEN: {preview}"
+        body = "\n".join(
+            [
+                f"🎯 {count} WATCHED SEATS OPEN TOGETHER!",
+                "",
+                f"Movie: {movie_title}",
+                f"Open Across Watchlist ({count}): {', '.join(sorted_open)}",
+                f"Just Dropped: {', '.join(sorted_dropped)}",
+                "Location: AMC Tysons Corner 16",
+                f"Time: {timestamp}",
+            ]
+        )
+        return title, body, ["dart", "movie_camera", "bell"]
+
+    seats_str = ", ".join(sorted_open or sorted_dropped)
+    title = f"⚡ AMC Seat Drop: {seats_str} Just Opened!"
+    body = (
+        f"🚨 PRIME SEAT DROP ALERT!\n\n"
+        f"Movie: {movie_title}\n"
+        f"Seats Opened: {seats_str}\n"
+        f"Location: AMC Tysons Corner 16\n"
+        f"Time: {timestamp}"
+    )
+    return title, body, ["movie_camera", "bell", "tada"]
 
 
 class LiveRedisDaemon:
@@ -739,7 +989,14 @@ class LiveRedisDaemon:
                 if dropped_seats:
                     logger.info("🚨 SEAT DROP DETECTED! Seats opened: %s", ", ".join(sorted(dropped_seats)))
                     # Only notify users who have active watchers registered for these specific seats
-                    await self.trigger_seat_alerts(showtime_id, sorted(dropped_seats), movie_title, url)
+                    await self.trigger_seat_alerts(
+                        showtime_id,
+                        sorted(dropped_seats),
+                        movie_title,
+                        url,
+                        parsed_seats=parsed_seats,
+                        current_occupied_set=current_occupied_set,
+                    )
 
             # Auto-rearm any DROPPED alerts whose seats have been re-booked (back to OCCUPIED)
             await self.rearm_occupied_alerts(showtime_id, current_occupied_set)
@@ -931,14 +1188,23 @@ class LiveRedisDaemon:
             logger.error("Failed to deliver push notification: %s", exc)
 
     async def send_push_to_topic(
-        self, topic: str, movie_title: str, dropped_seats: List[str], checkout_url: str
+        self,
+        topic: str,
+        movie_title: str,
+        dropped_seats: List[str],
+        checkout_url: str,
+        *,
+        custom_title: Optional[str] = None,
+        custom_message: Optional[str] = None,
+        tags: Optional[List[str]] = None,
     ) -> None:
         """Sends push notification to a specific ntfy topic."""
         seats_str = ", ".join(dropped_seats)
         payload = {
             "topic": topic,
-            "title": f"⚡ AMC Seat Drop: {seats_str} Just Opened!",
-            "message": (
+            "title": custom_title or f"⚡ AMC Seat Drop: {seats_str} Just Opened!",
+            "message": custom_message
+            or (
                 f"🚨 PRIME SEAT DROP ALERT!\n\n"
                 f"Movie: {movie_title}\n"
                 f"Seats Opened: {seats_str}\n"
@@ -946,7 +1212,7 @@ class LiveRedisDaemon:
                 f"Time: {datetime.now(timezone.utc).strftime('%I:%M %p UTC')}"
             ),
             "priority": 5,
-            "tags": ["movie_camera", "bell", "tada"],
+            "tags": tags or ["movie_camera", "bell", "tada"],
             "click": checkout_url,
             "actions": [{"action": "view", "label": "🎟️ Book on AMC Now", "url": checkout_url}],
         }
@@ -956,12 +1222,80 @@ class LiveRedisDaemon:
         except Exception as exc:
             logger.error("Failed to deliver watcher push to %s: %s", topic, exc)
 
+    def _get_open_dropped_seats_for_user(
+        self,
+        showtime_id: str,
+        user_id: str,
+        current_occupied_set: Optional[Set[str]],
+    ) -> List[str]:
+        """
+        Finds seats for this user/showtime that previously dropped (status='DROPPED')
+        and remain currently available on AMC so staggered drops still highlight groups.
+        """
+        if not self._redis_client or current_occupied_set is None:
+            return []
+
+        norm_occupied = {normalize_seat_key(s) for s in current_occupied_set}
+        open_seats: List[str] = []
+
+        try:
+            alert_keys: List[str] = []
+            if user_id and hasattr(self._redis_client, "smembers"):
+                ids = self._redis_client.smembers(f"prime-seat:user:{user_id}:alerts")
+                if ids:
+                    alert_keys = [
+                        f"prime-seat:alert:{aid.decode() if isinstance(aid, bytes) else aid}"
+                        for aid in sorted(ids)
+                    ]
+
+            if not alert_keys:
+                raw_keys = self._redis_client.keys("prime-seat:alert:*")
+                alert_keys = [k.decode() if isinstance(k, bytes) else str(k) for k in (raw_keys or [])]
+
+            if not alert_keys:
+                return []
+
+            vals = self._redis_client.mget(alert_keys)
+            for raw in vals:
+                if not raw:
+                    continue
+                try:
+                    data = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                except Exception:
+                    continue
+                if str(data.get("showtimeId", "")) != str(showtime_id):
+                    continue
+                if user_id and str(data.get("userId", "")) != str(user_id):
+                    continue
+                if data.get("status") != "DROPPED":
+                    continue
+                seat_raw = data.get("seatKey") or f"{data.get('row', '')}{data.get('seatNumber', '')}"
+                norm_key = normalize_seat_key(str(seat_raw))
+                if norm_key and norm_key not in norm_occupied:
+                    open_seats.append(norm_key)
+        except Exception as exc:
+            logger.debug("Open dropped seat scan skipped: %s", exc)
+
+        return sort_seat_keys(open_seats)
+
     async def trigger_seat_alerts(
-        self, showtime_id: str, dropped_seats: List[str], movie_title: str, checkout_url: str
+        self,
+        showtime_id: str,
+        dropped_seats: List[str],
+        movie_title: str,
+        checkout_url: str,
+        *,
+        parsed_seats: Optional[List[Dict[str, Any]]] = None,
+        current_occupied_set: Optional[Set[str]] = None,
     ) -> None:
-        """Updates alert records in Redis to DROPPED and notifies registered user topics."""
+        """
+        Updates matched ARMED alert records in Redis to DROPPED, disarms their watchers,
+        and sends one consolidated Singles + Group Highlights push per user/topic.
+        """
         if not self._redis_client:
             return
+
+        recipient_drops: Dict[Tuple[str, str], List[str]] = {}
 
         for seat_key in dropped_seats:
             clean_key = seat_key.replace("-", "")
@@ -987,8 +1321,10 @@ class LiveRedisDaemon:
                                 self._redis_client.set(f"prime-seat:alert:{alert_id}", json.dumps(alert_data))
                                 logger.info("✓ Marked alert '%s' as DROPPED in Redis for seat %s", alert_id, cand)
 
+                                user_id = str(alert_data.get("userId") or "")
                                 user_topic = alert_data.get("topic") or self.ntfy_topic
-                                await self.send_push_to_topic(user_topic, movie_title, [cand], checkout_url)
+                                bucket_key = (user_id, user_topic)
+                                recipient_drops.setdefault(bucket_key, []).append(normalize_seat_key(cand))
                                 notified_any = True
 
                         # Disarm watcher key in Redis so subsequent cycles never re-trigger
@@ -998,6 +1334,26 @@ class LiveRedisDaemon:
                             logger.info("✓ Disarmed watcher in Redis for seat %s in showtime %s", cand, showtime_id)
                 except Exception as exc:
                     logger.warning("Error checking watchers for seat %s: %s", cand, exc)
+
+        for (user_id, user_topic), newly_dropped_raw in recipient_drops.items():
+            newly_dropped = sort_seat_keys(newly_dropped_raw)
+            prior_open = self._get_open_dropped_seats_for_user(showtime_id, user_id, current_occupied_set)
+            open_pool = sort_seat_keys(set(newly_dropped) | set(prior_open))
+            title, message, tags = build_seat_highlight_notification(
+                movie_title,
+                newly_dropped,
+                open_pool,
+                parsed_seats=parsed_seats,
+            )
+            await self.send_push_to_topic(
+                user_topic,
+                movie_title,
+                newly_dropped,
+                checkout_url,
+                custom_title=title,
+                custom_message=message,
+                tags=tags,
+            )
 
     async def rearm_occupied_alerts(self, showtime_id: str, current_occupied_set: Set[str]) -> None:
         """Auto-rearms any DROPPED alerts whose seat has become OCCUPIED again (re-booked by another patron)."""

@@ -252,3 +252,114 @@ def test_retains_last_known_watched_during_redis_outage(monkeypatch):
     monkeypatch.setattr(fake_redis, "keys", _broken_keys)
     assert daemon.get_watched_showtimes() == ["145280219"]
     assert daemon._redis_outage is True
+
+
+def _seed_user_watchers(fake_redis: InMemoryRedis, showtime_id: str, user_id: str, topic: str, seat_keys):
+    for sk in seat_keys:
+        alert_id = f"alert_{user_id}_{showtime_id}_{sk}"
+        fake_redis.set(
+            f"prime-seat:alert:{alert_id}",
+            json.dumps(
+                {
+                    "id": alert_id,
+                    "userId": user_id,
+                    "showtimeId": showtime_id,
+                    "seatKey": sk,
+                    "row": sk[0],
+                    "seatNumber": int(sk[1:]),
+                    "status": "ARMED",
+                    "topic": topic,
+                }
+            ),
+        )
+        fake_redis.set(f"prime-seat:watchers:{showtime_id}:{sk}", json.dumps([alert_id]))
+        fake_redis.hset(
+            f"prime-seat:watchers:{showtime_id}",
+            sk,
+            json.dumps({"alertId": alert_id, "topic": topic, "userId": user_id}),
+        )
+
+
+def test_adjacent_group_detection_respects_seatmap_aisle_gaps():
+    from live_redis_daemon import find_adjacent_seat_groups, build_seat_highlight_notification
+
+    # Simulate Row L with aisle gap between L8 and L9 (34px step inside bench, 220px aisle)
+    parsed_seats = [
+        {"row": "L", "number": n, "x": 700 - (n - 1) * 34 if n <= 8 else 700 - (n - 1) * 34 - 220}
+        for n in range(1, 17)
+    ] + [
+        {"row": "F", "number": n, "x": 800 - (n - 1) * 34}
+        for n in range(1, 25)
+    ]
+
+    # L8 & L9 are across the center aisle -> NOT adjacent!
+    assert find_adjacent_seat_groups(["L8", "L9"], parsed_seats=parsed_seats) == []
+    title_aisle, _, _ = build_seat_highlight_notification(
+        "Avengers: Doomsday", ["L8", "L9"], ["L8", "L9"], parsed_seats=parsed_seats
+    )
+    assert "2 WATCHED SEATS OPEN: L8, L9" in title_aisle
+
+    # L7, L8 are physically side-by-side AND F9-F12 is a group of 4 -> sorted largest group first
+    runs = find_adjacent_seat_groups(["L7", "L8", "L9", "F9", "F10", "F11", "F12"], parsed_seats=parsed_seats)
+    assert runs == [["F9", "F10", "F11", "F12"], ["L7", "L8"]]
+
+    # Group of 10 adjacent seats
+    ten_seats = [f"F{n}" for n in range(5, 15)]
+    title_ten, msg_ten, _ = build_seat_highlight_notification(
+        "Avengers: Doomsday", ten_seats, ten_seats, parsed_seats=parsed_seats
+    )
+    assert "GROUP OF 10 together open: F5-F14!" in title_ten
+    assert "F5-F14" in msg_ten
+
+
+@pytest.mark.asyncio
+async def test_singles_and_group_highlights_scattered_and_staggered_pair(monkeypatch):
+    fake_redis = InMemoryRedis()
+    showtime_id = "145280219"
+    topic = "prime-seat-test-topic"
+    _seed_user_watchers(fake_redis, showtime_id, "usr_vishnu", topic, ["E11", "G9", "H14", "F10", "F11"])
+
+    daemon = _make_clean_daemon(monkeypatch)
+    daemon._redis_client = fake_redis
+    daemon.send_push_to_topic = AsyncMock()
+
+    # 1. Three scattered seats cancel at once -> ONE consolidated push (not 3 spam pings!)
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["E11", "G9", "H14"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        current_occupied_set={"F10", "F11"},
+    )
+    assert daemon.send_push_to_topic.await_count == 1
+    call_kwargs = daemon.send_push_to_topic.await_args.kwargs
+    assert "3 WATCHED SEATS OPEN: E11, G9, H14" in call_kwargs["custom_title"]
+    assert "Just Dropped: E11, G9, H14" in call_kwargs["custom_message"]
+
+    # 2. F10 drops first while E11/G9/H14 were re-booked -> single + F10 open
+    daemon.send_push_to_topic.reset_mock()
+    # Mark E11/G9/H14 rebooked by updating status back to ARMED or keeping them occupied in current_occupied_set
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["F10"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        current_occupied_set={"E11", "G9", "H14", "F11"},
+    )
+    assert daemon.send_push_to_topic.await_count == 1
+    single_kwargs = daemon.send_push_to_topic.await_args.kwargs
+    assert "F10 Just Opened!" in single_kwargs["custom_title"]
+
+    # 3. Later cycle: F11 drops while F10 is STILL open -> upgrades to PAIR F10-F11!
+    daemon.send_push_to_topic.reset_mock()
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["F11"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        current_occupied_set={"E11", "G9", "H14"},
+    )
+    assert daemon.send_push_to_topic.await_count == 1
+    pair_kwargs = daemon.send_push_to_topic.await_args.kwargs
+    assert "PAIR (2 together) open: F10-F11!" in pair_kwargs["custom_title"]
+    assert "Just Dropped: F11" in pair_kwargs["custom_message"]
