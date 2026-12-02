@@ -30,6 +30,9 @@ logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%H:%M:%S",
 )
+# Silence per-request HTTP INFO noise (keep warnings/errors visible)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger("LiveRedisDaemon")
 
 # Paths
@@ -449,21 +452,23 @@ class LiveRedisDaemon:
                 await self.publish_heartbeat(ttl_seconds=heartbeat_ttl, interval_seconds=sleep_secs)
 
                 logger.info("--- [Cycle #%d complete] Sleeping for %ds ---", iteration, sleep_secs)
-                for _ in range(sleep_secs):
+                queue_poll_every = 10 if cycle_roster else 15
+                for sleep_idx in range(sleep_secs):
                     if not self.is_running:
                         break
-                    # Poll queue during sleep so UI seatmap opens don't wait for cycle to end
-                    urgent = self.check_on_demand_queue()
-                    if urgent:
-                        rem_u = self.cooldown_remaining(urgent)
-                        if rem_u > 0:
-                            logger.info("⏸ Skipping on-demand showtime %s during sleep — cooldown active (%ds remaining)", urgent, rem_u)
-                        else:
-                            logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST DURING SLEEP: Showtime %s", urgent)
-                            try:
-                                await self.sync_single_showtime(urgent)
-                            except Exception as exc:
-                                logger.error("Error on on-demand showtime %s: %s", urgent, exc)
+                    # Throttle on-demand queue checks during sleep to conserve Upstash REST quota
+                    if sleep_idx > 0 and sleep_idx % queue_poll_every == 0:
+                        urgent = self.check_on_demand_queue()
+                        if urgent:
+                            rem_u = self.cooldown_remaining(urgent)
+                            if rem_u > 0:
+                                logger.info("⏸ Skipping on-demand showtime %s during sleep — cooldown active (%ds remaining)", urgent, rem_u)
+                            else:
+                                logger.info("⚡ URGENT ON-DEMAND SCRAPE REQUEST DURING SLEEP: Showtime %s", urgent)
+                                try:
+                                    await self.sync_single_showtime(urgent)
+                                except Exception as exc:
+                                    logger.error("Error on on-demand showtime %s: %s", urgent, exc)
                     await asyncio.sleep(1.0)
 
         finally:
