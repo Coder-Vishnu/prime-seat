@@ -67,7 +67,8 @@ async def test_stealth_session_lifecycle():
     """Verifies clean initialization, context creation, and teardown."""
     session = StealthBrowserSession()
     async with session:
-        assert session._browser is not None
+        # Default mode launches a persistent context directly (no separate Browser handle);
+        # _browser is only set when attaching over CDP.
         assert session._context is not None
         page = await session.new_page()
         assert page is not None

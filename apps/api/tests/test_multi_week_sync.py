@@ -99,10 +99,9 @@ def test_tysons_schedule_db_integrity():
     hg = [m for m in db["movies"] if "hunger-games" in m["id"]]
     assert len(hg) > 0
 
-    # Verify Nov 19 has active showtimes
-    assert "2026-11-19" in db["dates"]
-    assert len(db["dates"]["2026-11-19"]) > 0
-
-    # Verify Dec 18 has active showtimes (Dune / Avengers)
-    assert "2026-12-18" in db["dates"]
-    assert len(db["dates"]["2026-12-18"]) > 0
+    # The rolling sync drops past dates, so check the window's shape instead of fixed calendar days:
+    # every synced date carries showtimes, and each showtime is filed under its own date.
+    assert len(db["dates"]) >= 35
+    for date_key, showtimes in db["dates"].items():
+        assert len(showtimes) > 0, f"{date_key} has no showtimes"
+        assert all(s["date"] == date_key for s in showtimes), f"{date_key} has misfiled showtimes"

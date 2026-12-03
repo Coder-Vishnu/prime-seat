@@ -7,10 +7,11 @@ from __future__ import annotations
 
 import fnmatch
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 import pytest
 from fastapi.testclient import TestClient
 
+import api.deps as api_deps
 from analytics.baseline import load_or_create_baseline_model
 from api.deps import get_churn_model, get_optional_redis, get_redis
 from api.main import create_app
@@ -91,14 +92,20 @@ def fake_redis() -> InMemoryRedis:
 
 
 @pytest.fixture
-def client(fake_redis: InMemoryRedis, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+def client(fake_redis: InMemoryRedis, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
     monkeypatch.setenv("PRIME_SEAT_DISABLE_NTFY", "1")
+    # Hermetic settings: never inherit a developer's FASTAPI_API_KEY (shell or apps/web/.env.local),
+    # otherwise the shared-key middleware returns 401 for every /api/v1 call in these tests.
+    monkeypatch.delenv("FASTAPI_API_KEY", raising=False)
+    monkeypatch.setattr(api_deps, "load_env_local", lambda: {})
+    api_deps.get_settings.cache_clear()
     app = create_app()
     model = load_or_create_baseline_model(save_if_missing=False)
     app.dependency_overrides[get_redis] = lambda: fake_redis
     app.dependency_overrides[get_optional_redis] = lambda: fake_redis
     app.dependency_overrides[get_churn_model] = lambda: model
-    return TestClient(app)
+    yield TestClient(app)
+    api_deps.get_settings.cache_clear()
 
 
 def test_health_and_daemon_status(client: TestClient, fake_redis: InMemoryRedis):

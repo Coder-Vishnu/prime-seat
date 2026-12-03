@@ -262,3 +262,8 @@ All milestone feature branches follow the standard developer-tagged format:
 vishnu-MMDDYY-[VERSION]-[suffix]
 ```
 * **Example:** `vishnu-101126-1.0-api` (Milestone 1.0 on October 11, 2026).
+
+---
+
+### Academic & Educational Disclaimer
+> **Notice:** This repository is an academic systems engineering and security case study demonstrating vectorized 2D state differential algorithms, defensive fail-closed ingestion boundaries, and event-driven mobile push architectures. It is strictly non-commercial and intended for personal educational research. All trademarks and brand names belong to their respective owners.
