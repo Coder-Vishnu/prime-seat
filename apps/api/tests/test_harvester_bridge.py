@@ -3,6 +3,7 @@ apps/api/tests/test_harvester_bridge.py
 Verification suite for Ingestion Bridge to NumPy 2D Diff Engine & Push Validation (Task 8).
 """
 
+import os
 import time
 import httpx
 import pytest
@@ -17,7 +18,9 @@ from sentinel.schema import (
     SeatType,
 )
 
-TARGET_NTFY_TOPIC = "prime-seat-tysons-vishnu"
+# Use an isolated test topic and mock ntfy.sh by default so running pytest never spams the user's phone
+TARGET_NTFY_TOPIC = os.getenv("PRIME_SEAT_TEST_NTFY_TOPIC", "prime-seat-test-topic")
+USE_LIVE_NTFY = os.getenv("PRIME_SEAT_LIVE_NTFY_TEST") == "1"
 
 
 def _build_test_snapshot(showtime_id: str, g14_status: SeatStatus) -> SeatMapSnapshot:
@@ -62,34 +65,36 @@ async def test_bridge_matrix_diff_sub_2ms_sla():
     1. Matrix diff correctly identifies live state transitions in < 2ms SLA.
     2. Correctly flags vacated prime seat (G14: OCCUPIED -> AVAILABLE).
     """
-    bridge = SentinelHarvesterBridge(ntfy_topic=TARGET_NTFY_TOPIC)
+    with respx.mock(base_url="https://ntfy.sh", assert_all_called=False) as respx_mock:
+        respx_mock.post(f"/{TARGET_NTFY_TOPIC}").respond(200, text="OK")
+        bridge = SentinelHarvesterBridge(ntfy_topic=TARGET_NTFY_TOPIC)
 
-    # Initial snapshot at t0: G14 is occupied
-    snap_t0 = _build_test_snapshot("showtime-101", SeatStatus.OCCUPIED)
-    res_t0 = await bridge.process_snapshot(snap_t0)
-    assert len(res_t0.vacated_seats) == 0  # Initial baseline has no drops
+        # Initial snapshot at t0: G14 is occupied
+        snap_t0 = _build_test_snapshot("showtime-101", SeatStatus.OCCUPIED)
+        res_t0 = await bridge.process_snapshot(snap_t0)
+        assert len(res_t0.vacated_seats) == 0  # Initial baseline has no drops
 
-    # Subsequent snapshot at t1: G14 vacates (cancellation / drop event)
-    snap_t1 = _build_test_snapshot("showtime-101", SeatStatus.AVAILABLE)
-    res_t1 = await bridge.process_snapshot(
-        snap_t1,
-        movie_title="The Hunger Games: Sunrise on the Reaping",
-    )
+        # Subsequent snapshot at t1: G14 vacates (cancellation / drop event)
+        snap_t1 = _build_test_snapshot("showtime-101", SeatStatus.AVAILABLE)
+        res_t1 = await bridge.process_snapshot(
+            snap_t1,
+            movie_title="The Hunger Games: Sunrise on the Reaping",
+        )
 
-    # Performance Gate: Matrix diff latency < 2.0ms
-    assert res_t1.diff_latency_ms < 2.0, (
-        f"Diff latency SLA violated: {res_t1.diff_latency_ms:.4f}ms >= 2.0ms"
-    )
+        # Performance Gate: Matrix diff latency < 2.0ms
+        assert res_t1.diff_latency_ms < 2.0, (
+            f"Diff latency SLA violated: {res_t1.diff_latency_ms:.4f}ms >= 2.0ms"
+        )
 
-    # State Transition Gates
-    assert len(res_t1.vacated_seats) == 1
-    assert res_t1.vacated_seats[0].row == "G"
-    assert res_t1.vacated_seats[0].number == 14
+        # State Transition Gates
+        assert len(res_t1.vacated_seats) == 1
+        assert res_t1.vacated_seats[0].row == "G"
+        assert res_t1.vacated_seats[0].number == 14
 
-    assert len(res_t1.prime_vacated_seats) == 1
-    assert res_t1.prime_vacated_seats[0].row == "G"
-    assert res_t1.prime_vacated_seats[0].number == 14
-    assert res_t1.prime_vacated_seats[0].is_prime is True
+        assert len(res_t1.prime_vacated_seats) == 1
+        assert res_t1.prime_vacated_seats[0].row == "G"
+        assert res_t1.prime_vacated_seats[0].number == 14
+        assert res_t1.prime_vacated_seats[0].is_prime is True
 
 
 @pytest.mark.asyncio
@@ -134,27 +139,40 @@ async def test_bridge_push_alert_dispatch_mock():
 async def test_bridge_live_end_to_end_push():
     """
     Verification Gate:
-    End-to-end push alert triggers to Apple Watch and iPhone via ntfy.sh (HTTP 200).
+    End-to-end push alert triggers via ntfy.sh (mocked by default; set PRIME_SEAT_LIVE_NTFY_TEST=1 for live network).
     """
-    dispatcher = DualAlertDispatcher(ntfy_topic=TARGET_NTFY_TOPIC)
-    bridge = SentinelHarvesterBridge(
-        ntfy_topic=TARGET_NTFY_TOPIC,
-        dispatcher=dispatcher,
+    mock_cm = (
+        respx.mock(base_url="https://ntfy.sh", assert_all_called=False)
+        if not USE_LIVE_NTFY
+        else None
     )
+    if mock_cm is not None:
+        mock_cm.__enter__()
+        mock_cm.post(f"/{TARGET_NTFY_TOPIC}").respond(200, text="OK")
 
-    snap_t0 = _build_test_snapshot("tysons-live-gate", SeatStatus.OCCUPIED)
-    await bridge.process_snapshot(snap_t0)
+    try:
+        dispatcher = DualAlertDispatcher(ntfy_topic=TARGET_NTFY_TOPIC)
+        bridge = SentinelHarvesterBridge(
+            ntfy_topic=TARGET_NTFY_TOPIC,
+            dispatcher=dispatcher,
+        )
 
-    snap_t1 = _build_test_snapshot("tysons-live-gate", SeatStatus.AVAILABLE)
-    res = await bridge.process_snapshot(
-        snap_t1,
-        movie_title="The Hunger Games: Sunrise on the Reaping (Dolby)",
-        checkout_url="https://www.amctheatres.com/showtimes/148208152/seats",
-        drop_confidence=0.98,
-    )
+        snap_t0 = _build_test_snapshot("tysons-live-gate", SeatStatus.OCCUPIED)
+        await bridge.process_snapshot(snap_t0)
 
-    assert len(res.prime_vacated_seats) == 1
-    assert len(res.dispatches) == 1
-    # Live ntfy.sh network delivery gate
-    assert res.dispatches[0]["ntfy_dispatched"] is True, "Live ntfy.sh push failed to deliver"
-    assert res.dispatches[0]["sse_dispatched"] is True
+        snap_t1 = _build_test_snapshot("tysons-live-gate", SeatStatus.AVAILABLE)
+        res = await bridge.process_snapshot(
+            snap_t1,
+            movie_title="The Hunger Games: Sunrise on the Reaping (Dolby)",
+            checkout_url="https://www.amctheatres.com/showtimes/148208152/seats",
+            drop_confidence=0.98,
+        )
+
+        assert len(res.prime_vacated_seats) == 1
+        assert len(res.dispatches) == 1
+        # Delivery gate (HTTP 200)
+        assert res.dispatches[0]["ntfy_dispatched"] is True, "ntfy.sh push failed to deliver"
+        assert res.dispatches[0]["sse_dispatched"] is True
+    finally:
+        if mock_cm is not None:
+            mock_cm.__exit__(None, None, None)
