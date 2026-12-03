@@ -2,21 +2,66 @@
 // Task 1 (9.0): Scoped to AMC Tysons Corner 16 only. App opens at CALENDAR stage.
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { TheatreSearch } from '../components/TheatreSearch';
 import { CalendarPicker } from '../components/CalendarPicker';
 import { ShowtimeSchedule } from '../components/ShowtimeSchedule';
 import { AuditoriumCanvas } from '../components/AuditoriumCanvas';
-import { SeatAlertModal } from '../components/SeatAlertModal';
+import { SeatAlertModal, saveAlert, removeAlert } from '../components/SeatAlertModal';
 import { TYSONS_THEATRE } from '../data/theatres';
-import { Movie, Showtime } from '../data/showtimes';
+import { Movie, Showtime, getMovies, getMovieById, getShowtimes } from '../data/showtimes';
 import tysonsDb from '../data/tysons_schedule_db.json';
 import { getAuditoriumLayout } from '../data/auditoriums';
 import { useAuditoriumStream, SeatData } from '../hooks/useAuditoriumStream';
 import { useDesktopNotification } from '../hooks/useDesktopNotification';
 import { useUser } from '../context/UserContext';
 import { UserAccountModal } from '../components/UserAccountModal';
-import { SavedAlertsDrawer } from '../components/SavedAlertsDrawer';
+import { SavedAlertsDrawer, ShowtimeAlertGroup } from '../components/SavedAlertsDrawer';
+import { AlertRecord } from './api/alerts/route';
+
+function inferAuditoriumIdFromLabel(auditoriumName?: string, format?: string): string {
+  const nameLower = (auditoriumName || '').toLowerCase();
+  const fmtUpper = (format || '').toUpperCase();
+  if (nameLower.includes('auditorium 9') || nameLower.includes('aud 9')) return 'tysons-aud-9-dolby';
+  if (nameLower.includes('auditorium 11') || nameLower.includes('aud 11') || fmtUpper === 'DOLBY_CINEMA') {
+    return 'tysons-aud-11-dolby';
+  }
+  if (nameLower.includes('auditorium 3') || fmtUpper === 'IMAX_LASER') return 'tysons-aud-3-imax';
+  if (nameLower.includes('auditorium 2') || fmtUpper === '4DX') return 'tysons-aud-2-4dx';
+  if (nameLower.includes('auditorium 1') || fmtUpper === 'PRIME') return 'tysons-aud-1-prime';
+  if (nameLower.includes('auditorium 4')) return 'tysons-aud-4-laser';
+  if (nameLower.includes('auditorium 6')) return 'tysons-aud-6-laser';
+  if (nameLower.includes('auditorium 15')) return 'tysons-aud-15-laser';
+  return 'tysons-aud-11-dolby';
+}
+
+function hydrateSeatsFromAlertRecords(records: AlertRecord[], layoutSeats: SeatData[]): SeatData[] {
+  const byKey = new Map<string, SeatData>();
+  layoutSeats.forEach((s) => byKey.set(`${s.row}${s.number}`, s));
+
+  const seen = new Set<string>();
+  const hydrated: SeatData[] = [];
+  for (const rec of records) {
+    const key = `${rec.row}${rec.seatNumber}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const matched = byKey.get(key);
+    if (matched) {
+      hydrated.push(matched);
+    } else {
+      hydrated.push({
+        row: rec.row,
+        number: rec.seatNumber,
+        status: rec.status === 'DROPPED' ? 'AVAILABLE' : 'OCCUPIED',
+        seat_type: 'Recliner',
+        is_prime: Boolean(rec.isPrime),
+        drop_probability: rec.dropProbability,
+      });
+    }
+  }
+  hydrated.sort((a, b) => (a.row !== b.row ? a.row.localeCompare(b.row) : a.number - b.number));
+  return hydrated;
+}
 
 // Stage 1 (THEATRES) is retired — Prime Seat is Tysons-only.
 export type BookingStage = 'CALENDAR' | 'SHOWTIMES' | 'SEATMAP';
@@ -41,6 +86,10 @@ export default function Home() {
   const [selectedSeat, setSelectedSeat] = useState<SeatData | null>(null);
   const [selectedSeats, setSelectedSeats] = useState<SeatData[]>([]);
   const [watchedSeats, setWatchedSeats] = useState<SeatData[]>([]);
+  const [savedShowtimeAlerts, setSavedShowtimeAlerts] = useState<AlertRecord[]>([]);
+  const [isSavingWatchlist, setIsSavingWatchlist] = useState<boolean>(false);
+  const [watchlistToast, setWatchlistToast] = useState<string | null>(null);
+  const hydratedShowtimeSelectionRef = useRef<string | null>(null);
   const [isAlertModalOpen, setIsAlertModalOpen] = useState<boolean>(false);
   const [isAccountModalOpen, setIsAccountModalOpen] = useState<boolean>(false);
   const [isAlertsDrawerOpen, setIsAlertsDrawerOpen] = useState<boolean>(false);
@@ -109,11 +158,93 @@ export default function Home() {
 
   const activeSeats = streamSeats.length > 0 ? streamSeats : activeAuditorium.seats;
 
+  // Load any existing Cloud Redis alerts for the active showtime onto the seatmap
+  const loadShowtimeSavedAlerts = useCallback(
+    async (showtimeId: string, seatPool: SeatData[], applySelection: boolean) => {
+      if (!user?.id || !showtimeId) return;
+      try {
+        const res = await fetch(
+          `/api/alerts?userId=${encodeURIComponent(user.id)}&showtimeId=${encodeURIComponent(showtimeId)}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data?.success && Array.isArray(data.alerts)) {
+          const list = data.alerts as AlertRecord[];
+          setSavedShowtimeAlerts(list);
+          if (applySelection && list.length > 0) {
+            const hydrated = hydrateSeatsFromAlertRecords(list, seatPool);
+            setSelectedSeats(hydrated);
+            setWatchedSeats(hydrated);
+            hydratedShowtimeSelectionRef.current = showtimeId;
+          }
+        }
+      } catch {
+        // Ignore network errors in test/offline environments
+      }
+    },
+    [user?.id]
+  );
+
+  useEffect(() => {
+    if (stage !== 'SEATMAP' || !selectedShowtime?.id || !user?.id) return;
+    if (hydratedShowtimeSelectionRef.current === selectedShowtime.id) return;
+    hydratedShowtimeSelectionRef.current = selectedShowtime.id;
+    loadShowtimeSavedAlerts(selectedShowtime.id, activeAuditorium.seats, true);
+  }, [stage, selectedShowtime?.id, user?.id, activeAuditorium.seats, loadShowtimeSavedAlerts]);
+
+  // Refresh selected seats' live status/dropProbability once streamSeats hydrate without clobbering edits
+  useEffect(() => {
+    if (streamSeats.length === 0) return;
+    const byKey = new Map<string, SeatData>();
+    streamSeats.forEach((s) => byKey.set(`${s.row}${s.number}`, s));
+    setSelectedSeats((prev) => {
+      if (prev.length === 0) return prev;
+      let changed = false;
+      const next = prev.map((s) => {
+        const fresh = byKey.get(`${s.row}${s.number}`);
+        if (
+          fresh &&
+          (fresh.status !== s.status ||
+            fresh.drop_probability !== s.drop_probability ||
+            fresh.grid_row !== s.grid_row)
+        ) {
+          changed = true;
+          return fresh;
+        }
+        return s;
+      });
+      return changed ? next : prev;
+    });
+  }, [streamSeats]);
+
+  // Diff between existing saved Redis alerts and current selectedSeats on the seatmap
+  const savedAlertKeySet = useMemo(
+    () => new Set(savedShowtimeAlerts.map((a) => `${a.row}${a.seatNumber}`)),
+    [savedShowtimeAlerts]
+  );
+  const selectedSeatKeySet = useMemo(
+    () => new Set(selectedSeats.map((s) => `${s.row}${s.number}`)),
+    [selectedSeats]
+  );
+  const addedWatchlistSeats = useMemo(
+    () => selectedSeats.filter((s) => !savedAlertKeySet.has(`${s.row}${s.number}`)),
+    [selectedSeats, savedAlertKeySet]
+  );
+  const removedWatchlistAlerts = useMemo(
+    () => savedShowtimeAlerts.filter((a) => !selectedSeatKeySet.has(`${a.row}${a.seatNumber}`)),
+    [savedShowtimeAlerts, selectedSeatKeySet]
+  );
+  const isEditingSavedAlert = savedShowtimeAlerts.length > 0;
+  const hasUnsavedWatchlistChanges =
+    isEditingSavedAlert && (addedWatchlistSeats.length > 0 || removedWatchlistAlerts.length > 0);
+
   // Pipeline handlers
   const handleSelectDate = (dateStr: string) => {
     setSelectedDate(dateStr);
     setSelectedSeats([]);
     setWatchedSeats([]);
+    setSavedShowtimeAlerts([]);
+    hydratedShowtimeSelectionRef.current = null;
     setSelectedSeat(null);
     setStage('SHOWTIMES');
   };
@@ -123,8 +254,184 @@ export default function Home() {
     setSelectedMovie(movie);
     setSelectedSeats([]);
     setWatchedSeats([]);
+    setSavedShowtimeAlerts([]);
+    hydratedShowtimeSelectionRef.current = null;
     setSelectedSeat(null);
+    setWatchlistToast(null);
     setStage('SEATMAP');
+  };
+
+  const handleOpenSavedShowtime = (showtimeId: string, group?: ShowtimeAlertGroup) => {
+    let matchedShowtime: Showtime | undefined = getShowtimes().find((s) => s.id === showtimeId);
+    if (!matchedShowtime && tysonsDb && (tysonsDb as any).dates) {
+      for (const [dStr, list] of Object.entries((tysonsDb as any).dates as Record<string, any[]>)) {
+        const found = list.find((s) => String(s.id) === String(showtimeId));
+        if (found) {
+          matchedShowtime = { ...found, date: found.date || dStr } as Showtime;
+          break;
+        }
+      }
+    }
+
+    const fallbackAudId = inferAuditoriumIdFromLabel(group?.auditoriumName, group?.format);
+    const resolvedShowtime: Showtime = matchedShowtime || {
+      id: showtimeId,
+      theatreId: selectedTheatre.id,
+      movieId: 'saved-showtime',
+      date: group?.showDateRaw || selectedDate || todayStr(),
+      time: group?.showtime || '7:00 PM',
+      format: (group?.format as Showtime['format']) || 'DOLBY_CINEMA',
+      auditoriumId: fallbackAudId,
+      auditoriumName: group?.auditoriumName || getAuditoriumLayout(fallbackAudId).name,
+      totalSeats: getAuditoriumLayout(fallbackAudId).totalPhysicalCapacity,
+      availableSeats: 0,
+      primeAvailableSeats: 0,
+      checkoutUrl: `https://www.amctheatres.com/showtimes/${showtimeId}/seats`,
+    };
+
+    const resolvedMovie: Movie =
+      getMovieById(resolvedShowtime.movieId) ||
+      ((tysonsDb as any).movies?.find((m: any) => m.id === resolvedShowtime.movieId) as Movie | undefined) ||
+      getMovies()[0] || {
+        id: resolvedShowtime.movieId,
+        title: group?.movieTitle || 'Featured Movie',
+        genre: 'Feature Film',
+        runtime: '2h 15m',
+        rating: 'PG-13',
+        synopsis: '',
+        posterColor: '#38bdf8',
+      };
+
+    const targetLayout = getAuditoriumLayout(resolvedShowtime.auditoriumId);
+    const groupAlerts = group?.alerts || [];
+    const hydrated = hydrateSeatsFromAlertRecords(groupAlerts, targetLayout.seats);
+
+    hydratedShowtimeSelectionRef.current = showtimeId;
+    setSelectedDate(resolvedShowtime.date);
+    setSelectedMovie(resolvedMovie);
+    setSelectedShowtime(resolvedShowtime);
+    setSavedShowtimeAlerts(groupAlerts);
+    setSelectedSeats(hydrated);
+    setWatchedSeats(hydrated);
+    setSelectedSeat(null);
+    setWatchlistToast(null);
+    setStage('SEATMAP');
+
+    // Also sync fresh Redis records for this showtime in the background
+    if (groupAlerts.length === 0) {
+      hydratedShowtimeSelectionRef.current = null;
+    } else {
+      loadShowtimeSavedAlerts(showtimeId, targetLayout.seats, false);
+    }
+  };
+
+  const handleSaveWatchlistChanges = async () => {
+    if (!selectedShowtime || isSavingWatchlist) return;
+    const currentUserId = user?.id || 'usr_guest';
+    const currentTopic = user?.topic || 'prime-seat-tysons-vishnu';
+    setIsSavingWatchlist(true);
+    setWatchlistToast('Syncing updated showtime watchlist to Cloud Redis...');
+
+    try {
+      if (removedWatchlistAlerts.length > 0) {
+        removedWatchlistAlerts.forEach((a) => removeAlert(a.showtimeId, a.row, a.seatNumber));
+        const delRes = await fetch('/api/alerts', {
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: removedWatchlistAlerts.map((a) => ({
+              id: a.id,
+              userId: a.userId || currentUserId,
+              showtimeId: a.showtimeId,
+              row: a.row,
+              seatNumber: a.seatNumber,
+            })),
+          }),
+        });
+        if (!delRes.ok) {
+          setWatchlistToast('⚠ Failed to remove unselected seats from Cloud Redis.');
+          return;
+        }
+      }
+
+      let newlySaved: AlertRecord[] = [];
+      if (addedWatchlistSeats.length > 0) {
+        const recordsPayload = addedWatchlistSeats.map((s) => {
+          saveAlert({
+            id: `${selectedShowtime.id}-${s.row}-${s.number}`,
+            showtimeId: selectedShowtime.id,
+            movieTitle: selectedMovie?.title || 'Feature Movie',
+            showDate: selectedShowtime.date,
+            showtime: selectedShowtime.time,
+            format: selectedShowtime.format,
+            theatreName: selectedTheatre.name,
+            auditoriumName: activeAuditorium.name || selectedShowtime.auditoriumName,
+            row: s.row,
+            seatNumber: s.number,
+            isPrime: s.is_prime,
+            dropProbability: s.drop_probability,
+            createdAt: new Date().toISOString(),
+          });
+          return {
+            id: `alert_${currentUserId}_${selectedShowtime.id}_${s.row}${s.number}`,
+            userId: currentUserId,
+            showtimeId: selectedShowtime.id,
+            movieTitle: selectedMovie?.title || 'Feature Movie',
+            showDate: selectedShowtime.date,
+            showtime: selectedShowtime.time,
+            format: selectedShowtime.format,
+            theatreName: selectedTheatre.name,
+            auditoriumName: activeAuditorium.name || selectedShowtime.auditoriumName,
+            row: s.row,
+            seatNumber: s.number,
+            isPrime: s.is_prime,
+            dropProbability: s.drop_probability,
+            status: 'ARMED',
+            topic: currentTopic,
+            createdAt: new Date().toISOString(),
+          };
+        });
+
+        const postRes = await fetch('/api/alerts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(recordsPayload),
+        });
+        const postJson = await postRes.json().catch(() => null);
+        if (!postRes.ok || !postJson?.success) {
+          setWatchlistToast('⚠ Failed to save newly added seats to Cloud Redis.');
+          return;
+        }
+        newlySaved = Array.isArray(postJson.alerts) ? postJson.alerts : [];
+      }
+
+      const removedIds = new Set(removedWatchlistAlerts.map((a) => a.id));
+      const updatedSaved = [
+        ...savedShowtimeAlerts.filter((a) => !removedIds.has(a.id)),
+        ...newlySaved,
+      ];
+      setSavedShowtimeAlerts(updatedSaved);
+      setWatchedSeats(selectedSeats);
+      refreshAlertCount();
+      setWatchlistToast(
+        updatedSaved.length === 0
+          ? '✓ Disarmed all alerts for this showtime.'
+          : `✓ Showtime alert updated (+${addedWatchlistSeats.length} / -${removedWatchlistAlerts.length}, ${updatedSaved.length} armed).`
+      );
+      setTimeout(() => setWatchlistToast(null), 4000);
+    } catch {
+      setWatchlistToast('⚠ Network error updating showtime watchlist.');
+    } finally {
+      setIsSavingWatchlist(false);
+    }
+  };
+
+  const handleRevertWatchlistChanges = () => {
+    const restored = hydrateSeatsFromAlertRecords(savedShowtimeAlerts, activeSeats);
+    setSelectedSeats(restored);
+    setSelectedSeat(null);
+    setWatchlistToast('Reverted seat selection to saved Cloud Redis watchlist.');
+    setTimeout(() => setWatchlistToast(null), 2500);
   };
 
   const handleSeatClick = (seat: SeatData) => {
@@ -535,8 +842,18 @@ export default function Home() {
               />
             </div>
 
+            {/* Watchlist Save Feedback Toast */}
+            {watchlistToast && (
+              <div
+                className="w-full px-4 py-2.5 rounded-xl bg-sky-950/90 border border-sky-500/40 text-sky-200 text-xs font-medium"
+                data-testid="watchlist-update-toast"
+              >
+                {watchlistToast}
+              </div>
+            )}
+
             {/* Multi-Seat Target Watchlist Dock */}
-            {selectedSeats.length > 0 && (
+            {(selectedSeats.length > 0 || isEditingSavedAlert) && (
               <div
                 className="w-full bg-neutral-900/95 border border-sky-500/40 rounded-2xl p-4 shadow-2xl backdrop-blur-md flex flex-col md:flex-row items-center justify-between gap-4 animate-fadeIn"
                 data-testid="multi-seat-watchlist-dock"
@@ -545,31 +862,59 @@ export default function Home() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-sm font-bold text-white flex items-center gap-1.5">
                       <span className="w-2 h-2 rounded-full bg-sky-400 animate-pulse" />
-                      Watchlist Target Pool ({selectedSeats.length} Seats Selected)
+                      {isEditingSavedAlert
+                        ? `Saved Showtime Alert (${savedShowtimeAlerts.length} Armed → ${selectedSeats.length} Selected)`
+                        : `Watchlist Target Pool (${selectedSeats.length} Seats Selected)`}
                     </span>
-                    <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                      ⚡ Combined Drop Prob: {(effectiveCombinedProb * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    {selectedSeats.map((s) => (
-                      <span
-                        key={`${s.row}-${s.number}`}
-                        className="text-[11px] px-2 py-0.5 rounded-lg bg-neutral-800 border border-neutral-700 text-neutral-200 font-mono flex items-center gap-1"
-                      >
-                        <span>
-                          Row {s.row} #{s.number}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleSeatToggle(s)}
-                          className="text-neutral-400 hover:text-white ml-0.5 font-bold"
-                          title="Remove seat from target pool"
-                        >
-                          ×
-                        </button>
+                    {selectedSeats.length > 0 && (
+                      <span className="text-xs font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        ⚡ Combined Drop Prob: {(effectiveCombinedProb * 100).toFixed(0)}%
                       </span>
-                    ))}
+                    )}
+                    {isEditingSavedAlert && !hasUnsavedWatchlistChanges && (
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                        ✓ Synced with Cloud Redis
+                      </span>
+                    )}
+                    {addedWatchlistSeats.length > 0 && isEditingSavedAlert && (
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                        +{addedWatchlistSeats.length} added
+                      </span>
+                    )}
+                    {removedWatchlistAlerts.length > 0 && isEditingSavedAlert && (
+                      <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40">
+                        -{removedWatchlistAlerts.length} removed
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-1.5 flex-wrap max-h-32 overflow-y-auto pr-1">
+                    {selectedSeats.map((s) => {
+                      const seatKey = `${s.row}${s.number}`;
+                      const isNewlyAdded = isEditingSavedAlert && !savedAlertKeySet.has(seatKey);
+                      return (
+                        <span
+                          key={`${s.row}-${s.number}`}
+                          className={`text-[11px] px-2 py-0.5 rounded-lg border font-mono flex items-center gap-1 ${
+                            isNewlyAdded
+                              ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
+                              : 'bg-neutral-800 border-neutral-700 text-neutral-200'
+                          }`}
+                        >
+                          <span>
+                            {s.row}
+                            {s.number}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleSeatToggle(s)}
+                            className="text-neutral-400 hover:text-white ml-0.5 font-bold"
+                            title="Remove seat from target pool"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -582,6 +927,16 @@ export default function Home() {
                   >
                     + Prime Box
                   </button>
+                  {hasUnsavedWatchlistChanges && (
+                    <button
+                      type="button"
+                      onClick={handleRevertWatchlistChanges}
+                      className="text-xs px-3 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-sky-300 border border-sky-500/30 font-medium transition"
+                      data-testid="revert-watchlist-btn"
+                    >
+                      Revert
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -592,21 +947,44 @@ export default function Home() {
                   >
                     Clear
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsAlertModalOpen(true)}
-                    className="text-xs px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5"
-                    data-testid="arm-watchlist-btn"
-                  >
-                    <span>🔔</span>
-                    <span>Arm Watchlist ({selectedSeats.length})</span>
-                  </button>
+                  {isEditingSavedAlert ? (
+                    <button
+                      type="button"
+                      disabled={!hasUnsavedWatchlistChanges || isSavingWatchlist}
+                      onClick={handleSaveWatchlistChanges}
+                      className={`text-xs px-4 py-2 rounded-xl font-bold transition flex items-center gap-1.5 ${
+                        hasUnsavedWatchlistChanges
+                          ? 'bg-amber-500 hover:bg-amber-400 text-black shadow-lg shadow-amber-500/20'
+                          : 'bg-neutral-800 text-neutral-500 border border-neutral-700 cursor-not-allowed'
+                      }`}
+                      data-testid="update-watchlist-btn"
+                    >
+                      <span>💾</span>
+                      <span>
+                        {isSavingWatchlist
+                          ? 'Saving...'
+                          : selectedSeats.length === 0 && hasUnsavedWatchlistChanges
+                            ? 'Save Changes (Disarm All)'
+                            : `Update Showtime Alert (${selectedSeats.length})`}
+                      </span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setIsAlertModalOpen(true)}
+                      className="text-xs px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold shadow-lg shadow-amber-500/20 transition flex items-center gap-1.5"
+                      data-testid="arm-watchlist-btn"
+                    >
+                      <span>🔔</span>
+                      <span>Arm Watchlist ({selectedSeats.length})</span>
+                    </button>
+                  )}
                 </div>
               </div>
             )}
 
             {/* Selected Seat Alert Modal & Inspector */}
-            {(isAlertModalOpen || (selectedSeat && selectedSeats.length <= 1)) && (
+            {(isAlertModalOpen || (!isEditingSavedAlert && selectedSeat && selectedSeats.length <= 1)) && (
               <SeatAlertModal
                 seat={selectedSeat}
                 seats={selectedSeats}
@@ -621,6 +999,9 @@ export default function Home() {
                 }}
                 onArmAlerts={(armed) => {
                   setWatchedSeats(armed);
+                  if (selectedShowtime?.id) {
+                    loadShowtimeSavedAlerts(selectedShowtime.id, activeSeats, false);
+                  }
                   refreshAlertCount();
                 }}
               />
@@ -638,6 +1019,7 @@ export default function Home() {
       {/* Saved Alerts Dashboard Drawer */}
       <SavedAlertsDrawer
         isOpen={isAlertsDrawerOpen}
+        onSelectShowtime={(showtimeId, group) => handleOpenSavedShowtime(showtimeId, group)}
         onClose={() => {
           setIsAlertsDrawerOpen(false);
           refreshAlertCount();
