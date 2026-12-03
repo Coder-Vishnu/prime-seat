@@ -148,4 +148,43 @@ describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
     getJson = await getRes.json();
     expect(getJson.alerts.length).toBe(0);
   });
+
+  it('formats ntfy notifications with movie, date, time, location, seats, and pair/group info', async () => {
+    const { buildNtfyAlertPayload } = await import('../src/lib/ntfy');
+
+    const pairPayload = buildNtfyAlertPayload({
+      topic: 'prime-seat-test-topic',
+      showtimeId: '145280219',
+      movieTitle: 'Avengers: Doomsday',
+      showDate: '2026-12-18',
+      showTime: '6:30 PM',
+      theatreName: 'AMC Tysons Corner 16',
+      auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+      seatKeys: ['F10', 'F11'],
+    });
+    expect(pairPayload.title).toContain('PAIR (2 together) open: F10-F11');
+    expect(pairPayload.title).toContain('Avengers: Doomsday');
+    expect(pairPayload.message).toContain('Movie: Avengers: Doomsday');
+    expect(pairPayload.message).toContain('Date: Fri, Dec 18, 2026');
+    expect(pairPayload.message).toContain('Showtime: 6:30 PM');
+    expect(pairPayload.message).toContain('Location: AMC Tysons Corner 16 · Auditorium 11 (Dolby Cinema)');
+    expect(pairPayload.message).toContain('Side-by-Side Together: F10-F11 (PAIR (2 together))');
+    expect(pairPayload.message).toContain('Seats Opened (2): F10, F11');
+
+    const singlePayload = buildNtfyAlertPayload({
+      topic: 'prime-seat-test-topic',
+      showtimeId: '145280219',
+      movieTitle: 'Avengers: Doomsday',
+      showDate: '2026-12-18',
+      showTime: '6:30 PM',
+      theatreName: 'AMC Tysons Corner 16',
+      auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+      seatKeys: ['E9'],
+    });
+    expect(singlePayload.title).toContain('Seat Open: E9 — Avengers: Doomsday');
+    expect(singlePayload.message).toContain('Date: Fri, Dec 18, 2026');
+    expect(singlePayload.message).toContain('Showtime: 6:30 PM');
+    expect(singlePayload.message).toContain('Location: AMC Tysons Corner 16 · Auditorium 11 (Dolby Cinema)');
+    expect(singlePayload.message).toContain('Seat Opened: E9');
+  });
 });

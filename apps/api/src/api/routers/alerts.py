@@ -83,6 +83,7 @@ async def create_alerts(
     """Persists one or more seat alerts in Redis and triggers instant alerts if already available."""
     items = payload if isinstance(payload, list) else [payload]
     saved: List[AlertRecordModel] = []
+    immediate_drops: dict[tuple[str, str], list[AlertRecordModel]] = {}
 
     for item in items:
         seat_key = f"{item.row}{item.seatNumber}"
@@ -105,8 +106,10 @@ async def create_alerts(
             userId=item.userId,
             showtimeId=item.showtimeId,
             movieTitle=item.movieTitle,
+            showDate=item.showDate,
             showtime=item.showtime,
             format=item.format,
+            theatreName=item.theatreName,
             auditoriumName=item.auditoriumName,
             row=item.row,
             seatNumber=item.seatNumber,
@@ -137,17 +140,22 @@ async def create_alerts(
             )
 
         if alert_status == "DROPPED" and not was_already_dropped:
-            await dispatch_ntfy_drop(
-                topic=record.topic,
-                showtime_id=record.showtimeId,
-                row=record.row,
-                seat_number=record.seatNumber,
-                movie_title=record.movieTitle,
-                showtime=record.showtime,
-                auditorium_name=record.auditoriumName,
-            )
+            immediate_drops.setdefault((record.topic, record.showtimeId), []).append(record)
 
         saved.append(record)
+
+    for (_topic, _showtime_id), recs in immediate_drops.items():
+        first = recs[0]
+        await dispatch_ntfy_drop(
+            topic=first.topic,
+            showtime_id=first.showtimeId,
+            seat_keys=[r.seatKey for r in recs],
+            movie_title=first.movieTitle,
+            show_date=first.showDate,
+            showtime=first.showtime,
+            theatre_name=first.theatreName,
+            auditorium_name=first.auditoriumName,
+        )
 
     return AlertSaveResponse(success=True, count=len(saved), alerts=saved)
 

@@ -308,7 +308,7 @@ def test_adjacent_group_detection_respects_seatmap_aisle_gaps():
     title_ten, msg_ten, _ = build_seat_highlight_notification(
         "Avengers: Doomsday", ten_seats, ten_seats, parsed_seats=parsed_seats
     )
-    assert "GROUP OF 10 together open: F5-F14!" in title_ten
+    assert "GROUP OF 10 together open: F5-F14" in title_ten
     assert "F5-F14" in msg_ten
 
 
@@ -348,7 +348,9 @@ async def test_singles_and_group_highlights_scattered_and_staggered_pair(monkeyp
     )
     assert daemon.send_push_to_topic.await_count == 1
     single_kwargs = daemon.send_push_to_topic.await_args.kwargs
-    assert "F10 Just Opened!" in single_kwargs["custom_title"]
+    assert "Seat Open: F10" in single_kwargs["custom_title"]
+    assert "Date: Fri, Dec 18, 2026" in single_kwargs["custom_message"]
+    assert "Showtime: 6:30 PM" in single_kwargs["custom_message"]
 
     # 3. Later cycle: F11 drops while F10 is STILL open -> upgrades to PAIR F10-F11!
     daemon.send_push_to_topic.reset_mock()
@@ -358,8 +360,13 @@ async def test_singles_and_group_highlights_scattered_and_staggered_pair(monkeyp
         "Avengers: Doomsday",
         f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
         current_occupied_set={"E11", "G9", "H14"},
+        auditorium_name="Auditorium 11 (Dolby Cinema)",
     )
     assert daemon.send_push_to_topic.await_count == 1
     pair_kwargs = daemon.send_push_to_topic.await_args.kwargs
-    assert "PAIR (2 together) open: F10-F11!" in pair_kwargs["custom_title"]
+    assert "PAIR (2 together) open: F10-F11" in pair_kwargs["custom_title"]
+    assert "Movie: Avengers: Doomsday" in pair_kwargs["custom_message"]
+    assert "Date: Fri, Dec 18, 2026" in pair_kwargs["custom_message"]
+    assert "Showtime: 6:30 PM" in pair_kwargs["custom_message"]
+    assert "Location: AMC Tysons Corner 16 · Auditorium 11 (Dolby Cinema)" in pair_kwargs["custom_message"]
     assert "Just Dropped: F11" in pair_kwargs["custom_message"]

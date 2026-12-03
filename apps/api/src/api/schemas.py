@@ -40,8 +40,10 @@ class AlertRecordModel(BaseModel):
     userId: str
     showtimeId: str
     movieTitle: str = "Movie"
+    showDate: str = ""
     showtime: str = ""
     format: str = ""
+    theatreName: str = "AMC Tysons Corner 16"
     auditoriumName: str = ""
     row: str
     seatNumber: int
@@ -62,8 +64,10 @@ class AlertCreateRequest(BaseModel):
     userId: str = Field(..., min_length=1, max_length=64)
     showtimeId: str = Field(..., pattern=r"^\d+$")
     movieTitle: str = "Movie"
+    showDate: str = ""
     showtime: str = ""
     format: str = ""
+    theatreName: str = "AMC Tysons Corner 16"
     auditoriumName: str = ""
     row: str = Field(..., pattern=r"^[A-Z]{1,2}$")
     seatNumber: int = Field(..., ge=1, le=50)

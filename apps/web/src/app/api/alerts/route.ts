@@ -1,6 +1,8 @@
 // apps/web/src/app/api/alerts/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { proxyJsonToFastApi } from '@/lib/fastapi';
+import { buildNtfyAlertPayload } from '@/lib/ntfy';
+import { getShowtimes } from '@/data/showtimes';
 import {
   getRedisClient,
   redisGet,
@@ -22,8 +24,10 @@ export interface AlertRecord {
   userId: string;
   showtimeId: string;
   movieTitle: string;
+  showDate?: string;
   showtime: string;
   format: string;
+  theatreName?: string;
   auditoriumName: string;
   row: string;
   seatNumber: number;
@@ -157,14 +161,17 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const stFallback = getShowtimes().find((s) => s.id === item.showtimeId);
       const record: AlertRecord = {
         id: alertId,
         userId: item.userId,
         showtimeId: item.showtimeId,
         movieTitle: item.movieTitle || 'Movie',
-        showtime: item.showtime || '',
-        format: item.format || '',
-        auditoriumName: item.auditoriumName || '',
+        showDate: item.showDate || stFallback?.date || '',
+        showtime: item.showtime || stFallback?.time || '',
+        format: item.format || stFallback?.format || '',
+        theatreName: item.theatreName || 'AMC Tysons Corner 16',
+        auditoriumName: item.auditoriumName || stFallback?.auditoriumName || '',
         row: item.row,
         seatNumber: item.seatNumber,
         seatKey,
@@ -239,22 +246,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Dispatch instant notifications for any seats already open
+    // Dispatch instant consolidated notifications for any seats already open
+    const groupedDrops = new Map<string, AlertRecord[]>();
     for (const record of newlyDropped) {
-      const checkoutUrl = `https://www.amctheatres.com/showtimes/${record.showtimeId}/seats`;
+      const bucket = `${record.topic}::${record.showtimeId}`;
+      const arr = groupedDrops.get(bucket) || [];
+      arr.push(record);
+      groupedDrops.set(bucket, arr);
+    }
+
+    for (const records of groupedDrops.values()) {
+      const first = records[0];
+      const payload = buildNtfyAlertPayload({
+        topic: first.topic,
+        showtimeId: first.showtimeId,
+        movieTitle: first.movieTitle,
+        showDate: first.showDate,
+        showTime: first.showtime,
+        theatreName: first.theatreName,
+        auditoriumName: first.auditoriumName,
+        seatKeys: records.map((r) => r.seatKey),
+      });
       try {
         fetch('https://ntfy.sh', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            topic: record.topic,
-            title: `⚡ AMC Seat Drop: Row ${record.row}${record.seatNumber} Just Opened!`,
-            message: `Row ${record.row}, Seat ${record.seatNumber} is OPEN for ${record.movieTitle} (${record.showtime}) in ${record.auditoriumName}! Tap to claim now.`,
-            priority: 5,
-            tags: ['movie_camera', 'bell', 'tada'],
-            click: checkoutUrl,
-            actions: [{ action: 'view', label: '🎟️ Book on AMC Now', url: checkoutUrl }],
-          }),
+          body: JSON.stringify(payload),
         }).catch(() => {});
       } catch {}
     }
