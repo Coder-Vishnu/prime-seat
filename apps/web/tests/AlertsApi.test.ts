@@ -187,4 +187,49 @@ describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
     expect(singlePayload.message).toContain('Location: AMC Tysons Corner 16 · Auditorium 11 (Dolby Cinema)');
     expect(singlePayload.message).toContain('Seat Opened: E9');
   });
+
+  it('supports bulk DELETE /api/alerts for a showtime group', async () => {
+    const items = ['F10', 'F11', 'F12'].map((sk) => ({
+      id: `alert_usr_bulk_145280219_${sk}`,
+      userId: 'usr_bulk',
+      showtimeId: '145280219',
+      movieTitle: 'Avengers: Doomsday',
+      showDate: '2026-12-18',
+      showtime: '6:30 PM',
+      format: 'DOLBY_CINEMA',
+      auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+      row: 'F',
+      seatNumber: Number(sk.slice(1)),
+      isPrime: true,
+    }));
+
+    await POST(
+      new NextRequest('http://localhost:3000/api/alerts', {
+        method: 'POST',
+        body: JSON.stringify(items),
+      })
+    );
+
+    const bulkDelRes = await DELETE(
+      new NextRequest('http://localhost:3000/api/alerts', {
+        method: 'DELETE',
+        body: JSON.stringify({
+          items: items.map((i) => ({
+            id: i.id,
+            userId: i.userId,
+            showtimeId: i.showtimeId,
+            row: i.row,
+            seatNumber: i.seatNumber,
+          })),
+        }),
+      })
+    );
+    expect(bulkDelRes.status).toBe(200);
+    const bulkDelJson = await bulkDelRes.json();
+    expect(bulkDelJson.removedCount).toBe(3);
+
+    const getRes = await GET(new NextRequest('http://localhost:3000/api/alerts?userId=usr_bulk'));
+    const getJson = await getRes.json();
+    expect(getJson.alerts.length).toBe(0);
+  });
 });

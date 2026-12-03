@@ -98,4 +98,69 @@ describe('Task 3: In-App Saved Alerts Dashboard & Drawer UI', () => {
       expect(screen.getByText('No Saved Alerts Yet')).toBeDefined();
     });
   });
+
+  it('groups 70 showtime alerts into one card and disarms all in one bulk DELETE call', async () => {
+    const bulkAlerts = Array.from({ length: 70 }, (_, idx) => {
+      const rows = ['E', 'F', 'G', 'H', 'J'];
+      const row = rows[Math.floor(idx / 14)];
+      const seatNumber = (idx % 14) + 5;
+      return {
+        id: `alert_usr_vishnu_prime_145280219_${row}${seatNumber}`,
+        userId: 'usr_vishnu_prime',
+        showtimeId: '145280219',
+        movieTitle: 'Avengers: Doomsday',
+        showDate: '2026-12-18',
+        showtime: '6:30 PM',
+        format: 'DOLBY_CINEMA',
+        auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+        row,
+        seatNumber,
+        seatKey: `${row}${seatNumber}`,
+        isPrime: true,
+        dropProbability: 0.75,
+        status: 'ARMED',
+        topic: 'prime-seat-tysons-vishnu',
+        createdAt: '2026-12-02T00:00:00.000Z',
+      };
+    });
+
+    const deleteCalls: any[] = [];
+    global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/alerts') && init?.method === 'DELETE') {
+        deleteCalls.push(JSON.parse(String(init.body)));
+        return {
+          ok: true,
+          json: async () => ({ success: true, removedCount: 70 }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({ success: true, alerts: bulkAlerts }),
+      };
+    });
+
+    render(
+      <UserProvider>
+        <SavedAlertsDrawer isOpen={true} onClose={() => {}} />
+      </UserProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('70 Seats · 1 Show')).toBeDefined();
+      expect(screen.getByText('Avengers: Doomsday')).toBeDefined();
+      expect(screen.getByText('Disarm All (70)')).toBeDefined();
+      expect(screen.getByText(/Show all 70 seats/i)).toBeDefined();
+    });
+
+    fireEvent.click(screen.getByText(/Show all 70 seats/i));
+    expect(screen.getByText('Show fewer seats')).toBeDefined();
+
+    fireEvent.click(screen.getByText('Disarm All (70)'));
+
+    await waitFor(() => {
+      expect(deleteCalls.length).toBe(1);
+      expect(deleteCalls[0].items.length).toBe(70);
+      expect(screen.getByText('No Saved Alerts Yet')).toBeDefined();
+    });
+  });
 });

@@ -84,8 +84,8 @@ class AlertCreateRequest(BaseModel):
         return str(value).strip().upper()
 
 
-class AlertDeleteRequest(BaseModel):
-    """Request to disarm and remove a saved alert."""
+class AlertDeleteItem(BaseModel):
+    """Single item target for disarm/delete operations."""
     id: Optional[str] = None
     userId: Optional[str] = None
     showtimeId: Optional[str] = None
@@ -98,6 +98,11 @@ class AlertDeleteRequest(BaseModel):
         if value is None:
             return None
         return str(value).strip().upper()
+
+
+class AlertDeleteRequest(AlertDeleteItem):
+    """Request to disarm and remove one or more saved alerts."""
+    items: Optional[List[AlertDeleteItem]] = None
 
 
 class AlertListResponse(BaseModel):
@@ -120,9 +125,10 @@ class AlertWatchersResponse(BaseModel):
 
 
 class AlertDeleteResponse(BaseModel):
-    """Response returned after deleting an alert."""
+    """Response returned after deleting one or more alerts."""
     success: bool = True
     removedId: Optional[str] = None
+    removedCount: int = 0
 
 
 class SeatChurnInput(BaseModel):

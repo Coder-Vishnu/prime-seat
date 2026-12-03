@@ -174,7 +174,7 @@ def delete_alert(
     seatNumber: Optional[int] = Query(default=None),
     redis_client: Any = Depends(get_redis),
 ) -> AlertDeleteResponse:
-    """Disarms watcher keys and removes the alert record from Redis."""
+    """Disarms watcher keys and removes one or more alert records from Redis."""
     body = payload or AlertDeleteRequest(
         id=id,
         userId=userId,
@@ -182,28 +182,36 @@ def delete_alert(
         row=row,
         seatNumber=seatNumber,
     )
-    seat_key = f"{body.row}{body.seatNumber}" if body.row and body.seatNumber is not None else None
-    alert_id = body.id
+    items = body.items if body.items is not None else [body]
+    first_removed_id: Optional[str] = None
+    removed_count = 0
 
-    if not alert_id and body.userId and body.showtimeId and seat_key:
-        alert_id = f"alert_{body.userId}_{body.showtimeId}_{seat_key}"
+    for item in items:
+        seat_key = f"{item.row}{item.seatNumber}" if item.row and item.seatNumber is not None else None
+        alert_id = item.id
 
-    if alert_id:
-        existing = decode_json(redis_client.get(f"prime-seat:alert:{alert_id}"))
-        if isinstance(existing, dict):
-            existing_user = existing.get("userId")
-            existing_showtime = existing.get("showtimeId")
-            existing_seat = existing.get("seatKey")
-            if existing_user:
-                redis_client.srem(f"prime-seat:user:{existing_user}:alerts", alert_id)
-            if existing_showtime and existing_seat:
-                _remove_watcher_entries(redis_client, str(existing_showtime), str(existing_seat))
-        redis_client.delete(f"prime-seat:alert:{alert_id}")
+        if not alert_id and item.userId and item.showtimeId and seat_key:
+            alert_id = f"alert_{item.userId}_{item.showtimeId}_{seat_key}"
 
-    if body.userId and alert_id:
-        redis_client.srem(f"prime-seat:user:{body.userId}:alerts", alert_id)
+        if alert_id:
+            if first_removed_id is None:
+                first_removed_id = alert_id
+            existing = decode_json(redis_client.get(f"prime-seat:alert:{alert_id}"))
+            if isinstance(existing, dict):
+                existing_user = existing.get("userId")
+                existing_showtime = existing.get("showtimeId")
+                existing_seat = existing.get("seatKey")
+                if existing_user:
+                    redis_client.srem(f"prime-seat:user:{existing_user}:alerts", alert_id)
+                if existing_showtime and existing_seat:
+                    _remove_watcher_entries(redis_client, str(existing_showtime), str(existing_seat))
+            redis_client.delete(f"prime-seat:alert:{alert_id}")
+            removed_count += 1
 
-    if body.showtimeId and seat_key:
-        _remove_watcher_entries(redis_client, body.showtimeId, seat_key)
+        if item.userId and alert_id:
+            redis_client.srem(f"prime-seat:user:{item.userId}:alerts", alert_id)
 
-    return AlertDeleteResponse(success=True, removedId=alert_id)
+        if item.showtimeId and seat_key:
+            _remove_watcher_entries(redis_client, item.showtimeId, seat_key)
+
+    return AlertDeleteResponse(success=True, removedId=first_removed_id, removedCount=removed_count)
