@@ -1,6 +1,8 @@
 // apps/web/src/app/api/alerts/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { proxyJsonToFastApi } from '@/lib/fastapi';
+import { buildNtfyAlertPayload } from '@/lib/ntfy';
+import { getShowtimes } from '@/data/showtimes';
 import {
   getRedisClient,
   redisGet,
@@ -22,8 +24,10 @@ export interface AlertRecord {
   userId: string;
   showtimeId: string;
   movieTitle: string;
+  showDate?: string;
   showtime: string;
   format: string;
+  theatreName?: string;
   auditoriumName: string;
   row: string;
   seatNumber: number;
@@ -157,14 +161,17 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const stFallback = getShowtimes().find((s) => s.id === item.showtimeId);
       const record: AlertRecord = {
         id: alertId,
         userId: item.userId,
         showtimeId: item.showtimeId,
         movieTitle: item.movieTitle || 'Movie',
-        showtime: item.showtime || '',
-        format: item.format || '',
-        auditoriumName: item.auditoriumName || '',
+        showDate: item.showDate || stFallback?.date || '',
+        showtime: item.showtime || stFallback?.time || '',
+        format: item.format || stFallback?.format || '',
+        theatreName: item.theatreName || 'AMC Tysons Corner 16',
+        auditoriumName: item.auditoriumName || stFallback?.auditoriumName || '',
         row: item.row,
         seatNumber: item.seatNumber,
         seatKey,
@@ -239,22 +246,32 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Dispatch instant notifications for any seats already open
+    // Dispatch instant consolidated notifications for any seats already open
+    const groupedDrops = new Map<string, AlertRecord[]>();
     for (const record of newlyDropped) {
-      const checkoutUrl = `https://www.amctheatres.com/showtimes/${record.showtimeId}/seats`;
+      const bucket = `${record.topic}::${record.showtimeId}`;
+      const arr = groupedDrops.get(bucket) || [];
+      arr.push(record);
+      groupedDrops.set(bucket, arr);
+    }
+
+    for (const records of groupedDrops.values()) {
+      const first = records[0];
+      const payload = buildNtfyAlertPayload({
+        topic: first.topic,
+        showtimeId: first.showtimeId,
+        movieTitle: first.movieTitle,
+        showDate: first.showDate,
+        showTime: first.showtime,
+        theatreName: first.theatreName,
+        auditoriumName: first.auditoriumName,
+        seatKeys: records.map((r) => r.seatKey),
+      });
       try {
         fetch('https://ntfy.sh', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            topic: record.topic,
-            title: `⚡ AMC Seat Drop: Row ${record.row}${record.seatNumber} Just Opened!`,
-            message: `Row ${record.row}, Seat ${record.seatNumber} is OPEN for ${record.movieTitle} (${record.showtime}) in ${record.auditoriumName}! Tap to claim now.`,
-            priority: 5,
-            tags: ['movie_camera', 'bell', 'tada'],
-            click: checkoutUrl,
-            actions: [{ action: 'view', label: '🎟️ Book on AMC Now', url: checkoutUrl }],
-          }),
+          body: JSON.stringify(payload),
         }).catch(() => {});
       } catch {}
     }
@@ -276,40 +293,139 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json(proxied.data, { status: proxied.status });
     }
 
-    const { id, userId, showtimeId, row, seatNumber } = body;
+    const rawItems: Array<{
+      id?: string;
+      userId?: string;
+      showtimeId?: string;
+      row?: string;
+      seatNumber?: number;
+    }> = Array.isArray(body?.items)
+      ? body.items
+      : Array.isArray(body)
+        ? body
+        : [body];
 
-    let alertId = id;
-    const seatKey = row && seatNumber !== undefined ? `${row}${seatNumber}` : null;
+    const targets = rawItems
+      .map((item) => {
+        const seatKey =
+          item?.row && item?.seatNumber !== undefined ? `${item.row}${item.seatNumber}` : null;
+        let alertId = item?.id;
+        if (!alertId && item?.userId && item?.showtimeId && seatKey) {
+          alertId = `alert_${item.userId}_${item.showtimeId}_${seatKey}`;
+        }
+        return {
+          alertId,
+          userId: item?.userId,
+          showtimeId: item?.showtimeId,
+          seatKey,
+        };
+      })
+      .filter((t) => Boolean(t.alertId || (t.showtimeId && t.seatKey)));
 
-    if (!alertId && userId && showtimeId && seatKey) {
-      alertId = `alert_${userId}_${showtimeId}_${seatKey}`;
+    if (targets.length === 0) {
+      return NextResponse.json({ success: true, removedCount: 0, removedId: undefined });
     }
 
-    if (alertId) {
-      const raw = await redisGet(`prime-seat:alert:${alertId}`);
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw) as AlertRecord;
-          await redisSRem(`prime-seat:user:${parsed.userId}:alerts`, alertId);
-          if (parsed.showtimeId && parsed.seatKey) {
-            await redisDel(`prime-seat:watchers:${parsed.showtimeId}:${parsed.seatKey}`);
-            await redisHDel(`prime-seat:watchers:${parsed.showtimeId}`, parsed.seatKey);
-          }
-        } catch {}
+    const alertIds = Array.from(
+      new Set(targets.map((t) => t.alertId).filter((v): v is string => Boolean(v)))
+    );
+
+    // Fetch existing alert records in bulk so we disarm every user & watcher key reliably
+    let existingRawList: (string | null)[] = [];
+    if (alertIds.length > 0) {
+      let pipedRead: any = null;
+      if (alertIds.length > 1 && typeof redisPipeline === 'function') {
+        const resPipe = await redisPipeline([['MGET', ...alertIds.map((id) => `prime-seat:alert:${id}`)]]);
+        if (resPipe && resPipe[0] && Array.isArray(resPipe[0].result)) {
+          pipedRead = resPipe[0].result;
+        }
       }
-      await redisDel(`prime-seat:alert:${alertId}`);
+      existingRawList =
+        pipedRead ?? (await Promise.all(alertIds.map((id) => redisGet(`prime-seat:alert:${id}`))));
     }
 
-    if (userId && alertId) {
-      await redisSRem(`prime-seat:user:${userId}:alerts`, alertId);
+    const cleanupCmds: (string | number)[][] = [];
+    const fallbackOps: Array<{
+      alertId?: string;
+      userIds: string[];
+      showtimeSeats: Array<{ showtimeId: string; seatKey: string }>;
+    }> = [];
+
+    const existingMap = new Map<string, AlertRecord>();
+    alertIds.forEach((aid, idx) => {
+      const raw = existingRawList[idx];
+      if (!raw) return;
+      try {
+        existingMap.set(aid, JSON.parse(raw) as AlertRecord);
+      } catch {}
+    });
+
+    for (const t of targets) {
+      const parsed = t.alertId ? existingMap.get(t.alertId) : undefined;
+      const userIdsToClear = new Set<string>();
+      const seatsToClear: Array<{ showtimeId: string; seatKey: string }> = [];
+
+      if (parsed?.userId) userIdsToClear.add(parsed.userId);
+      if (t.userId) userIdsToClear.add(t.userId);
+
+      if (parsed?.showtimeId && parsed?.seatKey) {
+        seatsToClear.push({ showtimeId: parsed.showtimeId, seatKey: parsed.seatKey });
+      }
+      if (
+        t.showtimeId &&
+        t.seatKey &&
+        (!parsed || parsed.showtimeId !== t.showtimeId || parsed.seatKey !== t.seatKey)
+      ) {
+        seatsToClear.push({ showtimeId: t.showtimeId, seatKey: t.seatKey });
+      }
+
+      if (t.alertId) {
+        for (const uid of userIdsToClear) {
+          cleanupCmds.push(['SREM', `prime-seat:user:${uid}:alerts`, t.alertId]);
+        }
+        cleanupCmds.push(['DEL', `prime-seat:alert:${t.alertId}`]);
+      }
+      for (const s of seatsToClear) {
+        cleanupCmds.push(['DEL', `prime-seat:watchers:${s.showtimeId}:${s.seatKey}`]);
+        cleanupCmds.push(['HDEL', `prime-seat:watchers:${s.showtimeId}`, s.seatKey]);
+      }
+
+      fallbackOps.push({
+        alertId: t.alertId,
+        userIds: Array.from(userIdsToClear),
+        showtimeSeats: seatsToClear,
+      });
     }
 
-    if (showtimeId && seatKey) {
-      await redisDel(`prime-seat:watchers:${showtimeId}:${seatKey}`);
-      await redisHDel(`prime-seat:watchers:${showtimeId}`, seatKey);
+    const pipeRes =
+      cleanupCmds.length > 0 && typeof redisPipeline === 'function'
+        ? await redisPipeline(cleanupCmds)
+        : null;
+
+    if (!pipeRes) {
+      await Promise.all(
+        fallbackOps.map(async (op) => {
+          if (op.alertId) {
+            await Promise.all(
+              op.userIds.map((uid) => redisSRem(`prime-seat:user:${uid}:alerts`, op.alertId!))
+            );
+            await redisDel(`prime-seat:alert:${op.alertId}`);
+          }
+          await Promise.all(
+            op.showtimeSeats.map(async (s) => {
+              await redisDel(`prime-seat:watchers:${s.showtimeId}:${s.seatKey}`);
+              await redisHDel(`prime-seat:watchers:${s.showtimeId}`, s.seatKey);
+            })
+          );
+        })
+      );
     }
 
-    return NextResponse.json({ success: true, removedId: alertId });
+    return NextResponse.json({
+      success: true,
+      removedCount: targets.length,
+      removedId: targets[0]?.alertId,
+    });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }

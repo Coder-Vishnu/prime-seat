@@ -41,26 +41,43 @@ def decode_json(raw: Any) -> Optional[Any]:
 async def dispatch_ntfy_drop(
     topic: str,
     showtime_id: str,
-    row: str,
-    seat_number: int,
+    seat_keys: List[str],
     movie_title: str,
+    show_date: str,
     showtime: str,
+    theatre_name: str,
     auditorium_name: str,
 ) -> None:
-    """Sends a push alert to ntfy.sh unless disabled in test environments."""
+    """Sends a detailed Singles + Group Highlights push alert to ntfy.sh unless disabled in test environments."""
     if os.getenv("PRIME_SEAT_DISABLE_NTFY") == "1":
         return
+
+    from scraper.live_redis_daemon import build_seat_highlight_notification, resolve_showtime_details
+
+    details = resolve_showtime_details(
+        showtime_id,
+        movie_title=movie_title,
+        show_date=show_date,
+        show_time=showtime,
+        auditorium_name=auditorium_name,
+        alert_records=[{"theatreName": theatre_name, "showDate": show_date, "showtime": showtime, "auditoriumName": auditorium_name}],
+    )
+    title, message, tags = build_seat_highlight_notification(
+        details["movie_title"],
+        seat_keys,
+        seat_keys,
+        show_date=details["show_date"],
+        show_time=details["show_time"],
+        location=details["location"],
+    )
 
     checkout_url = f"https://www.amctheatres.com/showtimes/{showtime_id}/seats"
     payload = {
         "topic": topic,
-        "title": f"⚡ AMC Seat Drop: Row {row}{seat_number} Just Opened!",
-        "message": (
-            f"Row {row}, Seat {seat_number} is OPEN for {movie_title} "
-            f"({showtime}) in {auditorium_name}! Tap to claim now."
-        ),
+        "title": title,
+        "message": message,
         "priority": 5,
-        "tags": ["movie_camera", "bell", "tada"],
+        "tags": tags,
         "click": checkout_url,
         "actions": [{"action": "view", "label": "🎟️ Book on AMC Now", "url": checkout_url}],
     }

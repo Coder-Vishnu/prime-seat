@@ -4,6 +4,7 @@ import { TYSONS_THEATRE } from '@/data/theatres';
 import { getShowtimes, getMovies } from '@/data/showtimes';
 import { getAuditoriumLayout } from '@/data/auditoriums';
 import { redisGet, redisSet, redisHGetAll } from '@/lib/redis';
+import { buildNtfyAlertPayload } from '@/lib/ntfy';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -124,6 +125,8 @@ async function handlePoll(request: Request): Promise<NextResponse> {
       const movie = moviesMap.get(st.movieId);
       const movieTitle = movie?.title || liveData.movieTitle || 'Featured Film';
 
+      const topicOpenSeats = new Map<string, string[]>();
+
       for (const seatKey of watchedSeatKeys) {
         // Check if this watched seat is currently available
         const isOccupied = occKeys.includes(seatKey) || occKeys.includes(`${seatKey[0]}-${seatKey.slice(1)}`);
@@ -165,40 +168,43 @@ async function handlePoll(request: Request): Promise<NextResponse> {
           } catch {}
         }
 
-        // Dispatch targeted push notification to the user's specific topic
+        const list = topicOpenSeats.get(targetTopic) || [];
+        list.push(seatKey);
+        topicOpenSeats.set(targetTopic, list);
+      }
+
+      // Dispatch one consolidated Singles + Group Highlights push per topic for this showtime
+      for (const [targetTopic, openSeatKeys] of topicOpenSeats.entries()) {
         try {
           const checkoutUrl = st.checkoutUrl || `https://www.amctheatres.com/showtimes/${st.id}/seats`;
+          const payload = buildNtfyAlertPayload({
+            topic: targetTopic,
+            showtimeId: st.id,
+            movieTitle,
+            showDate: st.date,
+            showTime: st.time,
+            theatreName: TYSONS_THEATRE.name,
+            auditoriumName: liveData.auditoriumName || layout.name,
+            seatKeys: openSeatKeys,
+            checkoutUrl,
+          });
           const ntfyRes = await fetch('https://ntfy.sh', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              topic: targetTopic,
-              title: `⚡ WATCHLIST SEAT OPENED: Row ${seatKey}`,
-              message: `Your watched seat ${seatKey} just opened for ${movieTitle} (${st.time}) in ${layout.name}! Tap to claim now.`,
-              priority: 5,
-              tags: ['cinema', 'tada', 'ticket'],
-              click: checkoutUrl,
-              actions: [
-                {
-                  action: 'view',
-                  label: '🎟 Open AMC Checkout ↗',
-                  url: checkoutUrl,
-                },
-              ],
-            }),
+            body: JSON.stringify(payload),
           });
 
           const ntfyData = await ntfyRes.json().catch(() => ({}));
           dispatches.push({
             movieTitle,
             showtime: st.time,
-            auditorium: layout.name,
-            seatKey,
+            auditorium: liveData.auditoriumName || layout.name,
+            seatKey: openSeatKeys.join(', '),
             topic: targetTopic,
             ntfyId: ntfyData?.id,
           });
         } catch (err) {
-          console.error(`Failed to dispatch alert for ${seatKey} to ${targetTopic}:`, err);
+          console.error(`Failed to dispatch alert for ${openSeatKeys.join(', ')} to ${targetTopic}:`, err);
         }
       }
     }

@@ -10,8 +10,10 @@ export interface SavedAlert {
   id: string;
   showtimeId: string;
   movieTitle: string;
+  showDate?: string;
   showtime: string;
   format: string;
+  theatreName?: string;
   auditoriumName: string;
   row: string;
   seatNumber: number;
@@ -163,8 +165,10 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
           id: `${showtime.id}-${s.row}-${s.number}`,
           showtimeId: showtime.id,
           movieTitle: movie?.title || 'Feature Movie',
+          showDate: showtime.date,
           showtime: showtime.time,
           format: showtime.format,
+          theatreName,
           auditoriumName: auditoriumName || showtime.auditoriumName,
           row: s.row,
           seatNumber: s.number,
@@ -179,8 +183,10 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
           userId: currentUserId,
           showtimeId: showtime.id,
           movieTitle: movie?.title || 'Feature Movie',
+          showDate: showtime.date,
           showtime: showtime.time,
           format: showtime.format,
+          theatreName,
           auditoriumName: auditoriumName || showtime.auditoriumName,
           row: s.row,
           seatNumber: s.number,

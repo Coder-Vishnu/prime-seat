@@ -40,8 +40,10 @@ class AlertRecordModel(BaseModel):
     userId: str
     showtimeId: str
     movieTitle: str = "Movie"
+    showDate: str = ""
     showtime: str = ""
     format: str = ""
+    theatreName: str = "AMC Tysons Corner 16"
     auditoriumName: str = ""
     row: str
     seatNumber: int
@@ -62,8 +64,10 @@ class AlertCreateRequest(BaseModel):
     userId: str = Field(..., min_length=1, max_length=64)
     showtimeId: str = Field(..., pattern=r"^\d+$")
     movieTitle: str = "Movie"
+    showDate: str = ""
     showtime: str = ""
     format: str = ""
+    theatreName: str = "AMC Tysons Corner 16"
     auditoriumName: str = ""
     row: str = Field(..., pattern=r"^[A-Z]{1,2}$")
     seatNumber: int = Field(..., ge=1, le=50)
@@ -80,8 +84,8 @@ class AlertCreateRequest(BaseModel):
         return str(value).strip().upper()
 
 
-class AlertDeleteRequest(BaseModel):
-    """Request to disarm and remove a saved alert."""
+class AlertDeleteItem(BaseModel):
+    """Single item target for disarm/delete operations."""
     id: Optional[str] = None
     userId: Optional[str] = None
     showtimeId: Optional[str] = None
@@ -94,6 +98,11 @@ class AlertDeleteRequest(BaseModel):
         if value is None:
             return None
         return str(value).strip().upper()
+
+
+class AlertDeleteRequest(AlertDeleteItem):
+    """Request to disarm and remove one or more saved alerts."""
+    items: Optional[List[AlertDeleteItem]] = None
 
 
 class AlertListResponse(BaseModel):
@@ -116,9 +125,10 @@ class AlertWatchersResponse(BaseModel):
 
 
 class AlertDeleteResponse(BaseModel):
-    """Response returned after deleting an alert."""
+    """Response returned after deleting one or more alerts."""
     success: bool = True
     removedId: Optional[str] = None
+    removedCount: int = 0
 
 
 class SeatChurnInput(BaseModel):

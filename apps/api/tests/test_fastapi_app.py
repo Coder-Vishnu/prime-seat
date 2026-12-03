@@ -309,3 +309,44 @@ def test_shared_api_key_enforcement_when_configured(client: TestClient, monkeypa
         "/api/v1/daemon/status", headers={"Authorization": "Bearer test-secret-key-123"}
     )
     assert ok_bearer.status_code == 200
+
+
+def test_bulk_delete_alerts_disarms_entire_showtime(client: TestClient, fake_redis: InMemoryRedis):
+    bulk_items = [
+        {
+            "userId": "usr_bulk",
+            "showtimeId": "145280219",
+            "movieTitle": "Avengers: Doomsday",
+            "showDate": "2026-12-18",
+            "showtime": "6:30 PM",
+            "format": "DOLBY_CINEMA",
+            "auditoriumName": "Auditorium 11 (Dolby Cinema)",
+            "row": "F",
+            "seatNumber": num,
+            "isPrime": True,
+        }
+        for num in (9, 10, 11)
+    ]
+    save_res = client.post("/api/v1/alerts", json=bulk_items)
+    assert save_res.status_code == 200
+    assert save_res.json()["count"] == 3
+
+    del_res = client.request(
+        "DELETE",
+        "/api/v1/alerts",
+        json={
+            "items": [
+                {
+                    "userId": "usr_bulk",
+                    "showtimeId": "145280219",
+                    "row": "F",
+                    "seatNumber": num,
+                }
+                for num in (9, 10, 11)
+            ]
+        },
+    )
+    assert del_res.status_code == 200
+    assert del_res.json()["removedCount"] == 3
+    assert client.get("/api/v1/alerts?userId=usr_bulk").json()["alerts"] == []
+    assert client.get("/api/v1/alerts?showtimeId=145280219").json()["watchers"] == {}

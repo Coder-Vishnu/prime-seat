@@ -244,23 +244,134 @@ def _describe_adjacent_group_size(count: int) -> str:
     return f"BULK GROUP ({count} together)"
 
 
+def format_showtime_date_label(raw_date: str) -> str:
+    """Formats ISO YYYY-MM-DD showtime dates into human-readable 'Fri, Dec 18, 2026'."""
+    val = str(raw_date or "").strip()
+    if not val:
+        return ""
+    for fmt in ("%Y-%m-%d", "%B %d, %Y", "%b %d, %Y", "%m/%d/%Y"):
+        try:
+            dt = datetime.strptime(val, fmt)
+            return f"{dt.strftime('%a, %b')} {dt.day}, {dt.year}"
+        except ValueError:
+            continue
+    return val
+
+
+def resolve_showtime_details(
+    showtime_id: str,
+    *,
+    movie_title: str = "",
+    show_date: str = "",
+    show_time: str = "",
+    location: str = "",
+    auditorium_name: str = "",
+    info_text: str = "",
+    alert_records: Optional[List[Dict[str, Any]]] = None,
+) -> Dict[str, str]:
+    """
+    Resolves Movie Title, Date, Time, and Location from local schedule DB, alert records,
+    and harvested DOM metadata so every ntfy alert carries complete showtime context.
+    """
+    st_meta = find_showtime_meta(showtime_id) or {}
+    alerts = alert_records or []
+
+    resolved_movie = (movie_title or "").strip()
+    if not resolved_movie or resolved_movie.lower() in {"select seats", "amc presentation", "showtime information", "movie", "feature movie"}:
+        for rec in alerts:
+            if rec.get("movieTitle") and str(rec.get("movieTitle")).lower() not in {"movie", "feature movie"}:
+                resolved_movie = str(rec["movieTitle"]).strip()
+                break
+        if not resolved_movie and st_meta.get("movieTitle"):
+            resolved_movie = str(st_meta["movieTitle"]).strip()
+        elif not resolved_movie and st_meta.get("movieId"):
+            resolved_movie = str(st_meta["movieId"]).replace("-", " ").title()
+    resolved_movie = resolved_movie or "AMC Showtime"
+
+    raw_date = (show_date or "").strip()
+    if not raw_date:
+        raw_date = str(st_meta.get("date") or "").strip()
+    if not raw_date:
+        for rec in alerts:
+            if rec.get("showDate"):
+                raw_date = str(rec["showDate"]).strip()
+                break
+    if not raw_date and info_text:
+        m_date = re.search(
+            r"\b(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{1,2}(?:,\s*\d{4})?\b",
+            info_text,
+            re.IGNORECASE,
+        )
+        if m_date:
+            raw_date = m_date.group(0).strip()
+    resolved_date = format_showtime_date_label(raw_date) or "Date TBD"
+
+    resolved_time = (show_time or "").strip()
+    if not resolved_time:
+        resolved_time = str(st_meta.get("time") or "").strip()
+    if not resolved_time:
+        for rec in alerts:
+            if rec.get("showtime"):
+                resolved_time = str(rec["showtime"]).strip()
+                break
+    if not resolved_time and info_text:
+        m_time = re.search(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", info_text, re.IGNORECASE)
+        if m_time:
+            resolved_time = m_time.group(0).upper().strip()
+    resolved_time = resolved_time or "Time TBD"
+
+    if (location or "").strip():
+        resolved_location = location.strip()
+    else:
+        theatre = "AMC Tysons Corner 16"
+        for rec in alerts:
+            if rec.get("theatreName"):
+                theatre = str(rec["theatreName"]).strip()
+                break
+        aud = (auditorium_name or "").strip()
+        if not aud:
+            for rec in alerts:
+                if rec.get("auditoriumName"):
+                    aud = str(rec["auditoriumName"]).strip()
+                    break
+        if not aud and st_meta.get("auditoriumName"):
+            aud = str(st_meta["auditoriumName"]).strip()
+        resolved_location = f"{theatre} · {aud}" if aud else theatre
+
+    return {
+        "movie_title": resolved_movie,
+        "show_date": resolved_date,
+        "show_time": resolved_time,
+        "location": resolved_location,
+    }
+
+
 def build_seat_highlight_notification(
     movie_title: str,
     newly_dropped: List[str],
     open_pool: List[str],
     parsed_seats: Optional[List[Dict[str, Any]]] = None,
     max_highlight_count: int = 10,
+    *,
+    show_date: str = "",
+    show_time: str = "",
+    location: str = "AMC Tysons Corner 16",
 ) -> Tuple[str, str, List[str]]:
     """
     Builds Singles + Group Highlights push payload:
       1. Single seat drop -> crisp classic single-seat drop alert
       2. Scattered 2..10+ open seats -> consolidated multi-seat alert
       3. Side-by-side 2..10+ adjacent seats -> priority pair/group banner
+    Always includes movie title, showtime date, showtime time, location, opened seats,
+    and whether multiple seats are adjacent together.
     """
     sorted_dropped = sort_seat_keys(newly_dropped)
     sorted_open = sort_seat_keys(open_pool or sorted_dropped)
     adjacent_runs = find_adjacent_seat_groups(sorted_open, parsed_seats=parsed_seats)
-    timestamp = datetime.now(timezone.utc).strftime("%I:%M %p UTC")
+    alerted_at = datetime.now(timezone.utc).strftime("%I:%M %p UTC")
+    date_label = show_date or "Date TBD"
+    time_label = show_time or "Time TBD"
+    loc_label = location or "AMC Tysons Corner 16"
 
     if adjacent_runs:
         top = adjacent_runs[0]
@@ -271,28 +382,24 @@ def build_seat_highlight_notification(
         extra_suffix = (
             f" (+{extra_groups} more group{'s' if extra_groups > 1 else ''})" if extra_groups > 0 else ""
         )
-        title = f"🔥 {kind} open: {top_label}{extra_suffix}!"
+        title = f"🔥 {kind} open: {top_label}{extra_suffix} — {movie_title}"
 
         group_lines = [
             f"{format_seat_range(run)} ({_describe_adjacent_group_size(len(run))})"
             for run in adjacent_runs
         ]
-        adjacent_total = sum(len(r) for r in adjacent_runs)
         lines = [
-            "🔥 SIDE-BY-SIDE SEATS OPEN!",
+            "🔥 SEATS OPEN TOGETHER (SIDE-BY-SIDE)!",
             "",
             f"Movie: {movie_title}",
-            f"Side-by-Side: {', '.join(group_lines)}",
+            f"Date: {date_label}",
+            f"Showtime: {time_label}",
+            f"Location: {loc_label}",
+            f"Side-by-Side Together: {', '.join(group_lines)}",
+            f"Seats Opened ({len(sorted_open)}): {', '.join(sorted_open)}",
+            f"Just Dropped: {', '.join(sorted_dropped)}",
+            f"Alerted: {alerted_at}",
         ]
-        if len(sorted_open) > adjacent_total:
-            lines.append(f"All Watched Open ({len(sorted_open)}): {', '.join(sorted_open)}")
-        lines.extend(
-            [
-                f"Just Dropped: {', '.join(sorted_dropped)}",
-                "Location: AMC Tysons Corner 16",
-                f"Time: {timestamp}",
-            ]
-        )
         return title, "\n".join(lines), ["fire", "movie_camera", "tada"]
 
     if len(sorted_open) >= 2:
@@ -301,28 +408,35 @@ def build_seat_highlight_notification(
         preview = ", ".join(sorted_open[:6])
         if count > 6:
             preview = f"{preview} +{count - 6} more"
-        title = f"🎯 {count_label} WATCHED SEATS OPEN: {preview}"
+        title = f"🎯 {count_label} WATCHED SEATS OPEN: {preview} — {movie_title}"
         body = "\n".join(
             [
-                f"🎯 {count} WATCHED SEATS OPEN TOGETHER!",
+                f"🎯 {count} WATCHED SEATS OPEN (SEPARATE SPOTS)!",
                 "",
                 f"Movie: {movie_title}",
-                f"Open Across Watchlist ({count}): {', '.join(sorted_open)}",
+                f"Date: {date_label}",
+                f"Showtime: {time_label}",
+                f"Location: {loc_label}",
+                f"Seats Opened ({count}): {', '.join(sorted_open)}",
                 f"Just Dropped: {', '.join(sorted_dropped)}",
-                "Location: AMC Tysons Corner 16",
-                f"Time: {timestamp}",
+                f"Alerted: {alerted_at}",
             ]
         )
         return title, body, ["dart", "movie_camera", "bell"]
 
     seats_str = ", ".join(sorted_open or sorted_dropped)
-    title = f"⚡ AMC Seat Drop: {seats_str} Just Opened!"
-    body = (
-        f"🚨 PRIME SEAT DROP ALERT!\n\n"
-        f"Movie: {movie_title}\n"
-        f"Seats Opened: {seats_str}\n"
-        f"Location: AMC Tysons Corner 16\n"
-        f"Time: {timestamp}"
+    title = f"⚡ Seat Open: {seats_str} — {movie_title}"
+    body = "\n".join(
+        [
+            "🚨 WATCHLIST SEAT OPENED!",
+            "",
+            f"Movie: {movie_title}",
+            f"Date: {date_label}",
+            f"Showtime: {time_label}",
+            f"Location: {loc_label}",
+            f"Seat Opened: {seats_str}",
+            f"Alerted: {alerted_at}",
+        ]
     )
     return title, body, ["movie_camera", "bell", "tada"]
 
@@ -982,28 +1096,7 @@ class LiveRedisDaemon:
 
             current_occupied_set = set(occupied_keys)
 
-            # Check for seat drops (tickets released back into inventory)
-            if showtime_id in self.previous_occupied:
-                prev_set = self.previous_occupied[showtime_id]
-                dropped_seats = prev_set - current_occupied_set
-                if dropped_seats:
-                    logger.info("🚨 SEAT DROP DETECTED! Seats opened: %s", ", ".join(sorted(dropped_seats)))
-                    # Only notify users who have active watchers registered for these specific seats
-                    await self.trigger_seat_alerts(
-                        showtime_id,
-                        sorted(dropped_seats),
-                        movie_title,
-                        url,
-                        parsed_seats=parsed_seats,
-                        current_occupied_set=current_occupied_set,
-                    )
-
-            # Auto-rearm any DROPPED alerts whose seats have been re-booked (back to OCCUPIED)
-            await self.rearm_occupied_alerts(showtime_id, current_occupied_set)
-
-            self.previous_occupied[showtime_id] = current_occupied_set
-
-            # Auditorium naming:
+            # Resolve auditorium naming before alert dispatch so ntfy notifications include exact location
             # 1. Real DOM detected number takes top priority
             if detected_aud:
                 auditorium_name = f"Auditorium {detected_aud} ({screen_format})"
@@ -1028,6 +1121,29 @@ class LiveRedisDaemon:
                 auditorium_name = st_meta["auditoriumName"]
             else:
                 auditorium_name = f"Auditorium ({screen_format} - {total} seats)"
+
+            # Check for seat drops (tickets released back into inventory)
+            if showtime_id in self.previous_occupied:
+                prev_set = self.previous_occupied[showtime_id]
+                dropped_seats = prev_set - current_occupied_set
+                if dropped_seats:
+                    logger.info("🚨 SEAT DROP DETECTED! Seats opened: %s", ", ".join(sorted(dropped_seats)))
+                    # Only notify users who have active watchers registered for these specific seats
+                    await self.trigger_seat_alerts(
+                        showtime_id,
+                        sorted(dropped_seats),
+                        movie_title,
+                        url,
+                        parsed_seats=parsed_seats,
+                        current_occupied_set=current_occupied_set,
+                        auditorium_name=auditorium_name,
+                        info_text=info_text,
+                    )
+
+            # Auto-rearm any DROPPED alerts whose seats have been re-booked (back to OCCUPIED)
+            await self.rearm_occupied_alerts(showtime_id, current_occupied_set)
+
+            self.previous_occupied[showtime_id] = current_occupied_set
 
             # Build canonical payload
             payload = {
@@ -1287,6 +1403,8 @@ class LiveRedisDaemon:
         *,
         parsed_seats: Optional[List[Dict[str, Any]]] = None,
         current_occupied_set: Optional[Set[str]] = None,
+        auditorium_name: str = "",
+        info_text: str = "",
     ) -> None:
         """
         Updates matched ARMED alert records in Redis to DROPPED, disarms their watchers,
@@ -1296,6 +1414,7 @@ class LiveRedisDaemon:
             return
 
         recipient_drops: Dict[Tuple[str, str], List[str]] = {}
+        recipient_alert_records: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
 
         for seat_key in dropped_seats:
             clean_key = seat_key.replace("-", "")
@@ -1325,6 +1444,7 @@ class LiveRedisDaemon:
                                 user_topic = alert_data.get("topic") or self.ntfy_topic
                                 bucket_key = (user_id, user_topic)
                                 recipient_drops.setdefault(bucket_key, []).append(normalize_seat_key(cand))
+                                recipient_alert_records.setdefault(bucket_key, []).append(alert_data)
                                 notified_any = True
 
                         # Disarm watcher key in Redis so subsequent cycles never re-trigger
@@ -1339,15 +1459,25 @@ class LiveRedisDaemon:
             newly_dropped = sort_seat_keys(newly_dropped_raw)
             prior_open = self._get_open_dropped_seats_for_user(showtime_id, user_id, current_occupied_set)
             open_pool = sort_seat_keys(set(newly_dropped) | set(prior_open))
+            details = resolve_showtime_details(
+                showtime_id,
+                movie_title=movie_title,
+                auditorium_name=auditorium_name,
+                info_text=info_text,
+                alert_records=recipient_alert_records.get((user_id, user_topic), []),
+            )
             title, message, tags = build_seat_highlight_notification(
-                movie_title,
+                details["movie_title"],
                 newly_dropped,
                 open_pool,
                 parsed_seats=parsed_seats,
+                show_date=details["show_date"],
+                show_time=details["show_time"],
+                location=details["location"],
             )
             await self.send_push_to_topic(
                 user_topic,
-                movie_title,
+                details["movie_title"],
                 newly_dropped,
                 checkout_url,
                 custom_title=title,
