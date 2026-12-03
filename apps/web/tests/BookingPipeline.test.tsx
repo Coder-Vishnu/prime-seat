@@ -1,8 +1,9 @@
 // apps/web/tests/BookingPipeline.test.tsx
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import Home from '../src/app/page';
+import { UserProvider } from '../src/context/UserContext';
 import { TYSONS_THEATRE, THEATRES } from '../src/data/theatres';
 import {
   TYSONS_AUDITORIUM_11,
@@ -153,5 +154,110 @@ describe('Milestone 9.0 Integration Gates: Tysons-Only Streamlined Booking Pipel
     // Close modal
     fireEvent.click(screen.getByTestId('close-seat-modal'));
     expect(screen.queryByTestId('seat-alert-modal')).not.toBeInTheDocument();
+  });
+
+  it('test_gate_09_saved_showtime_seatmap_editing: opens saved group on seatmap, alters seats, and syncs diff', async () => {
+    const savedAlerts = [
+      {
+        id: 'alert_usr_vishnu_prime_145280219_F10',
+        userId: 'usr_vishnu_prime',
+        showtimeId: '145280219',
+        movieTitle: 'Avengers: Doomsday',
+        showDate: '2026-12-18',
+        showtime: '6:30 PM',
+        format: 'DOLBY_CINEMA',
+        auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+        row: 'F',
+        seatNumber: 10,
+        seatKey: 'F10',
+        isPrime: true,
+        dropProbability: 0.8,
+        status: 'ARMED',
+        topic: 'prime-seat-tysons-vishnu',
+        createdAt: '2026-12-02T00:00:00.000Z',
+      },
+      {
+        id: 'alert_usr_vishnu_prime_145280219_F11',
+        userId: 'usr_vishnu_prime',
+        showtimeId: '145280219',
+        movieTitle: 'Avengers: Doomsday',
+        showDate: '2026-12-18',
+        showtime: '6:30 PM',
+        format: 'DOLBY_CINEMA',
+        auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+        row: 'F',
+        seatNumber: 11,
+        seatKey: 'F11',
+        isPrime: true,
+        dropProbability: 0.82,
+        status: 'ARMED',
+        topic: 'prime-seat-tysons-vishnu',
+        createdAt: '2026-12-02T00:00:00.000Z',
+      },
+    ];
+
+    const originalFetch = global.fetch;
+    const deletePayloads: any[] = [];
+    const postPayloads: any[] = [];
+
+    global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/alerts') && init?.method === 'DELETE') {
+        deletePayloads.push(JSON.parse(String(init.body)));
+        return { ok: true, json: async () => ({ success: true, removedCount: 1 }) };
+      }
+      if (url.includes('/api/alerts') && init?.method === 'POST') {
+        const parsed = JSON.parse(String(init.body));
+        postPayloads.push(parsed);
+        return { ok: true, json: async () => ({ success: true, count: parsed.length, alerts: parsed }) };
+      }
+      if (url.includes('/api/alerts')) {
+        return { ok: true, json: async () => ({ success: true, alerts: savedAlerts }) };
+      }
+      return { ok: true, json: async () => ({ success: true }) };
+    });
+
+    try {
+      render(
+        <UserProvider>
+          <Home />
+        </UserProvider>
+      );
+
+      // Open Saved Alerts drawer
+      fireEvent.click(screen.getByTestId('saved-alerts-btn'));
+      const editBtn = await screen.findByTestId('edit-showtime-seats-145280219');
+      fireEvent.click(editBtn);
+
+      // Should navigate directly to SEATMAP stage with both F10 & F11 pre-loaded
+      await waitFor(() => {
+        expect(screen.getByTestId('stage-seatmap-canvas')).toBeInTheDocument();
+        expect(screen.getByTestId('multi-seat-watchlist-dock')).toBeInTheDocument();
+        expect(screen.getByText(/Saved Showtime Alert \(2 Armed → 2 Selected\)/i)).toBeInTheDocument();
+      });
+
+      // Remove F10 and add E12 on the seatmap
+      fireEvent.click(screen.getByTestId('seat-node-F-10'));
+      fireEvent.click(screen.getByTestId('seat-node-E-12'));
+
+      expect(screen.getByText('+1 added')).toBeInTheDocument();
+      expect(screen.getByText('-1 removed')).toBeInTheDocument();
+
+      // Save updated showtime alert
+      fireEvent.click(screen.getByTestId('update-watchlist-btn'));
+
+      await waitFor(() => {
+        expect(deletePayloads.length).toBe(1);
+        expect(deletePayloads[0].items.length).toBe(1);
+        expect(deletePayloads[0].items[0].row).toBe('F');
+        expect(deletePayloads[0].items[0].seatNumber).toBe(10);
+
+        expect(postPayloads.length).toBe(1);
+        expect(postPayloads[0].length).toBe(1);
+        expect(postPayloads[0][0].row).toBe('E');
+        expect(postPayloads[0][0].seatNumber).toBe(12);
+      });
+    } finally {
+      global.fetch = originalFetch;
+    }
   });
 });

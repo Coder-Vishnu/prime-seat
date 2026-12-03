@@ -7,15 +7,10 @@ import { AlertRecord } from '../app/api/alerts/route';
 import { removeAlert as removeLocalAlert } from './SeatAlertModal';
 import { formatShowtimeDateLabel } from '../lib/ntfy';
 
-export interface SavedAlertsDrawerProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSelectShowtime?: (showtimeId: string) => void;
-}
-
-interface ShowtimeAlertGroup {
+export interface ShowtimeAlertGroup {
   showtimeId: string;
   movieTitle: string;
+  showDateRaw?: string;
   showDateLabel: string;
   showtime: string;
   format: string;
@@ -23,6 +18,12 @@ interface ShowtimeAlertGroup {
   topic: string;
   alerts: AlertRecord[];
   droppedCount: number;
+}
+
+export interface SavedAlertsDrawerProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onSelectShowtime?: (showtimeId: string, group?: ShowtimeAlertGroup) => void;
 }
 
 const COMPACT_SEAT_LIMIT = 18;
@@ -89,6 +90,7 @@ export const SavedAlertsDrawer: React.FC<SavedAlertsDrawerProps> = ({
       groups.push({
         showtimeId,
         movieTitle: first.movieTitle || 'Featured Movie',
+        showDateRaw: dateRaw,
         showDateLabel: dateRaw ? formatShowtimeDateLabel(dateRaw) : '',
         showtime: first.showtime || '',
         format: first.format || 'STANDARD',
@@ -304,9 +306,19 @@ export const SavedAlertsDrawer: React.FC<SavedAlertsDrawerProps> = ({
                       </div>
                     </div>
 
-                    {/* Movie & Showtime Details */}
-                    <div>
-                      <h4 className="text-sm font-black text-white">{group.movieTitle}</h4>
+                    {/* Movie & Showtime Details (click to inspect/edit seats on map) */}
+                    <div
+                      onClick={() => {
+                        if (onSelectShowtime) {
+                          onSelectShowtime(group.showtimeId, group);
+                          onClose();
+                        }
+                      }}
+                      className={onSelectShowtime ? 'cursor-pointer group' : ''}
+                    >
+                      <h4 className="text-sm font-black text-white group-hover:text-sky-300 transition">
+                        {group.movieTitle}
+                      </h4>
                       <p className="text-xs text-neutral-300 mt-0.5">
                         {[group.showDateLabel, group.showtime, group.auditoriumName]
                           .filter(Boolean)
@@ -405,12 +417,15 @@ export const SavedAlertsDrawer: React.FC<SavedAlertsDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => {
-                            onSelectShowtime(group.showtimeId);
+                            onSelectShowtime(group.showtimeId, group);
                             onClose();
                           }}
-                          className="py-1.5 px-2.5 rounded-lg bg-neutral-700/80 hover:bg-neutral-600 text-neutral-200 text-xs font-medium transition"
+                          data-testid={`edit-showtime-seats-${group.showtimeId}`}
+                          title="Open this showtime seatmap to view and edit selected seats"
+                          className="py-1.5 px-3 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition flex items-center gap-1"
                         >
-                          Map
+                          <span>🪑</span>
+                          <span>Edit Seats</span>
                         </button>
                       )}
 
