@@ -138,7 +138,7 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
 
   const handleToggleAlert = () => {
     const currentUserId = user?.id || 'usr_guest';
-    const currentTopic = user?.topic || 'prime-seat-tysons-vishnu';
+    const currentTopic = user?.topic || process.env.NEXT_PUBLIC_NTFY_TOPIC || 'prime-seat-alerts';
 
     if (isAlertSet) {
       targetSeats.forEach((s) => {

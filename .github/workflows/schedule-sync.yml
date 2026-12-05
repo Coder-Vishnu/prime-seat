@@ -50,7 +50,13 @@ jobs:
 
       - name: Send Telemetry Push to ntfy
         if: success()
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
         run: |
-          curl -s -X POST "https://ntfy.sh/prime-seat-tysons-vishnu" \
-            -H "Content-Type: application/json" \
-            -d '{"topic":"prime-seat-tysons-vishnu","title":"Schedule Synchronized","message":"Rolling multi-week AMC Tysons schedule database successfully updated.","priority":2,"tags":["calendar","sparkles"]}'
+          if [ -n "$NTFY_TOPIC" ]; then
+            curl -s -X POST "https://ntfy.sh/$NTFY_TOPIC" \
+              -H "Content-Type: application/json" \
+              -d '{"topic":"'"$NTFY_TOPIC"'","title":"Schedule Synchronized","message":"Rolling multi-week AMC Tysons schedule database successfully updated.","priority":2,"tags":["calendar","sparkles"]}'
+          else
+            echo "NTFY_TOPIC secret not configured; skipping push notification."
+          fi

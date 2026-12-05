@@ -23,7 +23,7 @@ async def main():
     print("=" * 70)
 
     harvester = AMCHarvester()
-    bridge = SentinelHarvesterBridge(ntfy_topic="prime-seat-tysons-vishnu")
+    bridge = SentinelHarvesterBridge(ntfy_topic="prime-seat-alerts")
 
     try:
         # Step 1: Harvest Live Showtimes
@@ -102,7 +102,7 @@ async def main():
 
             print(f"✓ State diff calculated in {diff_result.diff_latency_ms:.4f} ms!")
             print(f"✓ Vacated prime seat detected: Row {dropped_seat.row} Seat {dropped_seat.number}!")
-            print(f"✓ Notification dispatched to ntfy.sh/prime-seat-tysons-vishnu: {diff_result.dispatches}")
+            print(f"✓ Notification dispatched to ntfy.sh/{bridge.ntfy_topic}: {diff_result.dispatches}")
             print("\n🚨 Check your iPhone / Apple Watch! You should see the 'PRIME SEAT OPEN' notification with a direct checkout link.")
 
     finally:

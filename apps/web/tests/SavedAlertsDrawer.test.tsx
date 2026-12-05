@@ -7,8 +7,8 @@ import { UserProvider } from '../src/context/UserContext';
 
 const mockAlerts = [
   {
-    id: 'alert_usr_vishnu_prime_148588844_E9',
-    userId: 'usr_vishnu_prime',
+    id: 'alert_usr_patron_prime_148588844_E9',
+    userId: 'usr_patron_prime',
     showtimeId: '148588844',
     movieTitle: 'Behemoth',
     showtime: '3:15 PM',
@@ -20,7 +20,7 @@ const mockAlerts = [
     isPrime: true,
     dropProbability: 0.85,
     status: 'ARMED',
-    topic: 'prime-seat-tysons-vishnu',
+    topic: 'prime-seat-alerts',
     createdAt: '2026-11-30T00:00:00.000Z',
   },
 ];
@@ -105,8 +105,8 @@ describe('Task 3: In-App Saved Alerts Dashboard & Drawer UI', () => {
       const row = rows[Math.floor(idx / 14)];
       const seatNumber = (idx % 14) + 5;
       return {
-        id: `alert_usr_vishnu_prime_145280219_${row}${seatNumber}`,
-        userId: 'usr_vishnu_prime',
+        id: `alert_usr_patron_prime_145280219_${row}${seatNumber}`,
+        userId: 'usr_patron_prime',
         showtimeId: '145280219',
         movieTitle: 'Avengers: Doomsday',
         showDate: '2026-12-18',
@@ -119,7 +119,7 @@ describe('Task 3: In-App Saved Alerts Dashboard & Drawer UI', () => {
         isPrime: true,
         dropProbability: 0.75,
         status: 'ARMED',
-        topic: 'prime-seat-tysons-vishnu',
+        topic: 'prime-seat-alerts',
         createdAt: '2026-12-02T00:00:00.000Z',
       };
     });

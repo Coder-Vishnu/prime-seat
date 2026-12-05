@@ -40,7 +40,7 @@ describe('Site Access Password Gate & Middleware Security', () => {
 
   it('bypasses gate when SITE_ACCESS_PASSWORD is not configured', async () => {
     delete process.env.SITE_ACCESS_PASSWORD;
-    const req = new NextRequest('https://prime-seat.vercel.app/api/alerts?userId=usr_vishnu_prime');
+    const req = new NextRequest('https://prime-seat.vercel.app/api/alerts?userId=usr_patron_prime');
     const res = await middleware(req);
     expect(res.status).toBe(200);
     expect(res.headers.get('location')).toBeNull();
@@ -56,7 +56,7 @@ describe('Site Access Password Gate & Middleware Security', () => {
     expect(pageRes.headers.get('location')).toContain('/unlock');
 
     // Unauthenticated API -> 401 JSON
-    const apiReq = new NextRequest('https://prime-seat.vercel.app/api/alerts?userId=usr_vishnu_prime');
+    const apiReq = new NextRequest('https://prime-seat.vercel.app/api/alerts?userId=usr_patron_prime');
     const apiRes = await middleware(apiReq);
     expect(apiRes.status).toBe(401);
 
@@ -92,7 +92,7 @@ describe('Site Access Password Gate & Middleware Security', () => {
 
     // Valid session cookie passes middleware on protected API & page routes
     const authedApiReq = new NextRequest(
-      'https://prime-seat.vercel.app/api/alerts?userId=usr_vishnu_prime',
+      'https://prime-seat.vercel.app/api/alerts?userId=usr_patron_prime',
       {
         headers: { cookie: `${SITE_SESSION_COOKIE}=${issuedCookie!.value}` },
       }

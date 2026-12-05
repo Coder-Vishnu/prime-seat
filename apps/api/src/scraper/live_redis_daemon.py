@@ -451,7 +451,7 @@ class LiveRedisDaemon:
         redis_url: Optional[str] = None,
         redis_token: Optional[str] = None,
         poll_interval: Optional[int] = None,
-        ntfy_topic: str = "prime-seat-tysons-vishnu",
+        ntfy_topic: str = "",
         target_showtimes: Optional[List[str]] = None,
         cdp_url: Optional[str] = None,
     ):
@@ -471,7 +471,7 @@ class LiveRedisDaemon:
         self.redis_url = rest_url or native_url
         self.adaptive_mode = poll_interval is None
         self.poll_interval = int(poll_interval) if poll_interval is not None else 300
-        self.ntfy_topic = ntfy_topic or env.get("NTFY_TOPIC", "prime-seat-tysons-vishnu")
+        self.ntfy_topic = (ntfy_topic or os.getenv("NTFY_TOPIC") or env.get("NTFY_TOPIC") or "prime-seat-alerts").strip()
         # Strictly monitor only explicitly requested showtimes (if passed via CLI) + active Redis alerts
         self.target_showtimes = list(target_showtimes) if target_showtimes else []
 
@@ -1582,7 +1582,7 @@ def main():
     )
     parser.add_argument("--redis-url", type=str, default="", help="Upstash Redis REST URL")
     parser.add_argument("--redis-token", type=str, default="", help="Upstash Redis REST Token")
-    parser.add_argument("--topic", type=str, default="prime-seat-tysons-vishnu", help="ntfy.sh push alert topic")
+    parser.add_argument("--topic", type=str, default="", help="ntfy.sh push alert topic (defaults to NTFY_TOPIC env or 'prime-seat-alerts')")
     parser.add_argument("--showtimes", nargs="+", help="Specific showtime IDs to monitor")
     parser.add_argument("--cdp", type=str, default="", help="Optional Chrome DevTools Protocol URL (e.g. http://localhost:9222) to attach to real Chrome")
     args = parser.parse_args()

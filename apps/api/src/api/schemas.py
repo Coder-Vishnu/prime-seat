@@ -51,7 +51,7 @@ class AlertRecordModel(BaseModel):
     isPrime: bool = False
     dropProbability: Optional[float] = None
     status: Literal["ARMED", "DROPPED", "EXPIRED"] = "ARMED"
-    topic: str = "prime-seat-tysons-vishnu"
+    topic: str = "prime-seat-alerts"
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     triggeredAt: Optional[str] = None
 
@@ -74,7 +74,7 @@ class AlertCreateRequest(BaseModel):
     isPrime: bool = False
     dropProbability: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     status: Literal["ARMED", "DROPPED", "EXPIRED"] = "ARMED"
-    topic: str = "prime-seat-tysons-vishnu"
+    topic: str = "prime-seat-alerts"
     createdAt: Optional[str] = None
     triggeredAt: Optional[str] = None
 

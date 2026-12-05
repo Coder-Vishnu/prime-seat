@@ -317,7 +317,7 @@ async def test_singles_and_group_highlights_scattered_and_staggered_pair(monkeyp
     fake_redis = InMemoryRedis()
     showtime_id = "145280219"
     topic = "prime-seat-test-topic"
-    _seed_user_watchers(fake_redis, showtime_id, "usr_vishnu", topic, ["E11", "G9", "H14", "F10", "F11"])
+    _seed_user_watchers(fake_redis, showtime_id, "usr_patron", topic, ["E11", "G9", "H14", "F10", "F11"])
 
     daemon = _make_clean_daemon(monkeypatch)
     daemon._redis_client = fake_redis
