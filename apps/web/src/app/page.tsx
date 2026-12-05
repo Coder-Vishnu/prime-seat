@@ -132,7 +132,7 @@ export default function Home() {
   const handleTestPhonePush = async () => {
     try {
       setPushToast('Sending test push to phone & watch...');
-      const targetTopic = user?.topic || 'prime-seat-tysons-vishnu';
+      const targetTopic = user?.topic || process.env.NEXT_PUBLIC_NTFY_TOPIC || 'prime-seat-alerts';
       const res = await fetch('/api/notifications/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -328,7 +328,7 @@ export default function Home() {
   const handleSaveWatchlistChanges = async () => {
     if (!selectedShowtime || isSavingWatchlist) return;
     const currentUserId = user?.id || 'usr_guest';
-    const currentTopic = user?.topic || 'prime-seat-tysons-vishnu';
+    const currentTopic = user?.topic || process.env.NEXT_PUBLIC_NTFY_TOPIC || 'prime-seat-alerts';
     setIsSavingWatchlist(true);
     setWatchlistToast('Syncing updated showtime watchlist to Cloud Redis...');
 

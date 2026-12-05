@@ -95,7 +95,7 @@ export const SavedAlertsDrawer: React.FC<SavedAlertsDrawerProps> = ({
         showtime: first.showtime || '',
         format: first.format || 'STANDARD',
         auditoriumName: first.auditoriumName || '',
-        topic: first.topic || 'prime-seat-tysons-vishnu',
+        topic: first.topic || process.env.NEXT_PUBLIC_NTFY_TOPIC || 'prime-seat-alerts',
         alerts: sorted,
         droppedCount,
       });

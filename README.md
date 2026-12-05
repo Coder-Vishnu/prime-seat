@@ -1,10 +1,9 @@
 # Prime Seat
 
 > **High-Throughput PLF Seat Vacancy Reclamation Monitor, Vectorized 2D Diff Engine & Predictive Churn Analytics Pipeline**  
-> **Author:** Vishnu Venkatesan  
-> **Target Scope:** AMC Tysons Corner 16 (Auditoriums 9 & 11: Dolby Cinema, Auditorium 3: IMAX with Laser)  
-> **Monorepo Structure:** `apps/api` (FastAPI / NumPy / PyTorch / PyArrow) & `apps/web` (Next.js 15 / React 19 PWA)  
-> **Version:** `2.0.0-PROD` (Definitive Edition)
+> **Default Theatre Scope:** AMC Tysons Corner 16 (with dynamic live DOM fallback for any scraped auditorium)  
+> **Monorepo Structure:** `apps/api` (FastAPI / NumPy / PyTorch / Playwright) & `apps/web` (Next.js 15 / React 19 PWA)  
+> **Version:** `12.0.0.4`
 
 ---
 
@@ -176,94 +175,100 @@ prime-seat/
 
 ---
 
-## 5. Running the App Locally
+## 5. Self-Hosting Guide (Bring Your Own Redis)
+
+Prime Seat is designed to be self-hosted cleanly on your own home Wi-Fi so your scraper uses your residential IP and writes only to your own Upstash Redis database.
 
 ### Prerequisites
-- **Node.js** `v18+` and **npm** (for the Next.js web app)
-- **Python** `3.10+` and a virtual environment (for the FastAPI backend)
+- **Node.js** `v18+` and **npm** (for `apps/web`)
+- **Python** `3.10+` (3.11 recommended, for `apps/api`)
+- A free **[Upstash Redis](https://console.upstash.com/)** database (HTTPS REST URL + Token)
+- The **[ntfy](https://ntfy.sh/)** app on iOS/Android subscribed to your own private topic name
 
-### Web App (`apps/web`) — Next.js 15 / React 19 PWA
-
+### 1. Clone & Configure Environment Variables
 ```bash
-cd apps/web
-npm install         # first time only
-npm run dev         # starts dev server at http://localhost:3000
+git clone <your-repo-url>
+cd prime-seat
 ```
 
-| Command | Description |
-| :--- | :--- |
-| `npm run dev` | Start development server with hot-reload at `http://localhost:3000` |
-| `npm run build` | Production build |
-| `npm run start` | Start production build (run `build` first) |
-| `npm run lint` | ESLint checks |
-| `npm run test` | Run Vitest unit test suite |
-
-> **PWA Note:** The service worker (`public/sw.js`) only activates in production builds. For full PWA functionality, run `npm run build` then `npm run start`.
-
-### API Backend (`apps/api`) — FastAPI / Python
-
+Copy `apps/web/.env.example` to `apps/web/.env.local` and fill in your Upstash Redis credentials and a unique `ntfy.sh` topic:
 ```bash
-cd apps/api
+# Windows PowerShell
+Copy-Item apps\web\.env.example apps\web\.env.local
+
+# macOS / Linux
+cp apps/web/.env.example apps/web/.env.local
+```
+
+Both the Next.js web app and the Python scripts (`live_redis_daemon.py` and FastAPI) read `apps/web/.env.local` automatically. Never commit `.env.local`.
+
+### 2. Install Python Backend & Playwright Dependencies (`apps/api`)
+```powershell
+cd apps\api
 python -m venv .venv
 
 # Windows:
-.venv\Scripts\activate
-# macOS/Linux:
-source .venv/bin/activate
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m playwright install chromium
 
-pip install -r requirements.txt    # first time only
-uvicorn src.main:app --reload      # starts API at http://localhost:8000
+# macOS / Linux:
+# source .venv/bin/activate
+# pip install --upgrade pip && pip install -r requirements.txt && python -m playwright install chromium
 ```
 
-> **API Docs:** FastAPI auto-generates interactive docs at `http://localhost:8000/docs` (Swagger UI) and `http://localhost:8000/redoc`.
-
-### Running Both Together
-
-Open two terminals:
-
+### 3. Run the Web App (`apps/web`)
 ```bash
-# Terminal 1 — API
-cd apps/api
-source .venv/bin/activate   # or .venv\Scripts\activate on Windows
-uvicorn src.main:app --reload
-
-# Terminal 2 — Web
 cd apps/web
-npm run dev
+npm install
+npm run dev         # opens http://localhost:3000
 ```
 
-Then open **http://localhost:3000** in your browser.
+You can also deploy `apps/web` to **Vercel** (set the Root Directory to `apps/web` and add `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `NTFY_TOPIC`, `NEXT_PUBLIC_NTFY_TOPIC`, and optionally `SITE_ACCESS_PASSWORD` in Vercel Environment Variables).
+
+### 4. Run the Live Seat Monitor Daemon (Home Wi-Fi)
+Keep this running on an always-on machine on your home network (only run one instance per Redis database):
+
+```powershell
+# Windows PowerShell (from repo root):
+powershell -ExecutionPolicy Bypass -File .\scripts\start_live_daemon.ps1
+
+# macOS / Linux (from repo root):
+# apps/api/.venv/bin/python apps/api/src/scraper/live_redis_daemon.py
+```
+
+The daemon polls only showtimes with active alerts in Redis using horizon-based adaptive intervals (`90s–300s` within 7 days, `~12m` beyond 7 days, `10m+` overnight) and sends consolidated mobile push notifications via `ntfy.sh`.
+
+### 5. Optional: FastAPI + PyTorch Churn Inference Service
+Next.js works standalone using direct Upstash Redis fallback. To also enable live PyTorch churn probabilities (`POST /api/v1/analytics/churn`) and Swagger `/docs`:
+
+```powershell
+# Local only (http://127.0.0.1:8000/docs):
+.\scripts\start_fastapi.ps1
+
+# Or expose to your Vercel deployment via Cloudflare Tunnel:
+.\scripts\start_fastapi_tunnel.ps1
+```
+*(Or cross-platform: `PYTHONPATH=apps/api/src apps/api/.venv/bin/python -m uvicorn api.main:app --app-dir apps/api/src --host 127.0.0.1 --port 8000`)*
+
+### Web App Scripts & Verification
+
+| Command | Description |
+| :--- | :--- |
+| `npm run dev` | Start development server at `http://localhost:3000` |
+| `npm run build` | Production build (`next build`) |
+| `npm run lint` | ESLint checks |
+| `npm run test` | Run Vitest unit test suite (`apps/web`) |
+| `apps/api/.venv/Scripts/python.exe -m pytest apps/api/tests` | Run Python backend test suite (`apps/api`) |
+
+> **PWA Note:** The service worker (`public/sw.js`) only activates in production builds (`npm run build && npm run start`).
 
 ---
 
-## 6. Development & Execution Directives
+## 6. Project Structure & Legal Notice
 
-### Antigravity Agent Milestone Workflow
-Development follows deterministic milestone cycles backed by verification gates:
-
-```bash
-# 1. Initialize session context
-/session-start
-
-# 2. Scaffold new milestone specification
-/milestone-new
-
-# 3. Start milestone task execution and checkout feature branch
-/milestone-start
-
-# 4. Complete and close verified milestone
-/task-complete
-/milestone-complete
-```
-
-### Git Branch Naming Convention
-All milestone feature branches follow the standard developer-tagged format:
-```
-vishnu-MMDDYY-[VERSION]-[suffix]
-```
-* **Example:** `vishnu-101126-1.0-api` (Milestone 1.0 on October 11, 2026).
-
----
+- Milestone specs and engineering history live in `tasks/` and `TASKS.md`.
+- **Theatre Scope Note:** The bundled schedule database (`apps/web/src/data/tysons_schedule_db.json`) defaults to AMC Tysons Corner 16; live scraped snapshots support arbitrary auditorium layouts dynamically.
 
 ### Academic & Educational Disclaimer
-> **Notice:** This repository is an academic systems engineering and security case study demonstrating vectorized 2D state differential algorithms, defensive fail-closed ingestion boundaries, and event-driven mobile push architectures. It is strictly non-commercial and intended for personal educational research. All trademarks and brand names belong to their respective owners.
+> **Notice:** This repository is a strictly non-commercial systems engineering and security case study demonstrating vectorized 2D state differential algorithms, defensive fail-closed ingestion boundaries, and event-driven mobile push architectures. It performs read-only public seat availability checks and links directly to official checkout pages (no auto-checkout, no inventory holding, and no WAF/CAPTCHA circumvention). All trademarks and brand names belong to their respective owners.

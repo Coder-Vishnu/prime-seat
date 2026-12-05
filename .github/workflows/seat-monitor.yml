@@ -15,7 +15,7 @@ jobs:
       - name: Ping Prime Seat Cloud Poller
         env:
           PRIME_SEAT_URL: ${{ secrets.PRIME_SEAT_URL }}
-          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'prime-seat-tysons-vishnu' }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC || 'prime-seat-alerts' }}
         run: |
           echo "Scanning AMC Tysons Corner 16 for PLF Prime Seat Vacancies..."
           if [ -n "$PRIME_SEAT_URL" ]; then

@@ -37,7 +37,7 @@ class SentinelHarvesterBridge:
 
     def __init__(
         self,
-        ntfy_topic: str = "prime-seat-tysons-vishnu",
+        ntfy_topic: str = "prime-seat-alerts",
         dispatcher: Optional[DualAlertDispatcher] = None,
     ) -> None:
         self.ntfy_topic = ntfy_topic

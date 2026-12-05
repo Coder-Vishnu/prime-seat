@@ -159,8 +159,8 @@ describe('Milestone 9.0 Integration Gates: Tysons-Only Streamlined Booking Pipel
   it('test_gate_09_saved_showtime_seatmap_editing: opens saved group on seatmap, alters seats, and syncs diff', async () => {
     const savedAlerts = [
       {
-        id: 'alert_usr_vishnu_prime_145280219_F10',
-        userId: 'usr_vishnu_prime',
+        id: 'alert_usr_patron_prime_145280219_F10',
+        userId: 'usr_patron_prime',
         showtimeId: '145280219',
         movieTitle: 'Avengers: Doomsday',
         showDate: '2026-12-18',
@@ -173,12 +173,12 @@ describe('Milestone 9.0 Integration Gates: Tysons-Only Streamlined Booking Pipel
         isPrime: true,
         dropProbability: 0.8,
         status: 'ARMED',
-        topic: 'prime-seat-tysons-vishnu',
+        topic: 'prime-seat-alerts',
         createdAt: '2026-12-02T00:00:00.000Z',
       },
       {
-        id: 'alert_usr_vishnu_prime_145280219_F11',
-        userId: 'usr_vishnu_prime',
+        id: 'alert_usr_patron_prime_145280219_F11',
+        userId: 'usr_patron_prime',
         showtimeId: '145280219',
         movieTitle: 'Avengers: Doomsday',
         showDate: '2026-12-18',
@@ -191,7 +191,7 @@ describe('Milestone 9.0 Integration Gates: Tysons-Only Streamlined Booking Pipel
         isPrime: true,
         dropProbability: 0.82,
         status: 'ARMED',
-        topic: 'prime-seat-tysons-vishnu',
+        topic: 'prime-seat-alerts',
         createdAt: '2026-12-02T00:00:00.000Z',
       },
     ];

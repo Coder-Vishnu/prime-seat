@@ -144,7 +144,7 @@ async function handlePoll(request: Request): Promise<NextResponse> {
           watcherInfo = {};
         }
 
-        const targetTopic = watcherInfo.topic || process.env.NTFY_TOPIC || 'prime-seat-tysons-vishnu';
+        const targetTopic = watcherInfo.topic || process.env.NTFY_TOPIC || 'prime-seat-alerts';
         const alertCooldownKey = `${st.id}-${seatKey}-${targetTopic}`;
         const lastSent = dispatchCooldownMap.get(alertCooldownKey);
 

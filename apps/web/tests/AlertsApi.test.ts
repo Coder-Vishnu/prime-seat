@@ -62,7 +62,7 @@ describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
 
   it('saves an alert for a user via POST /api/alerts and registers watcher', async () => {
     const payload = {
-      userId: 'usr_vishnu_prime',
+      userId: 'usr_patron_prime',
       showtimeId: '148588844',
       movieTitle: 'Behemoth',
       showtime: '3:15 PM',
@@ -71,7 +71,7 @@ describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
       row: 'E',
       seatNumber: 9,
       isPrime: true,
-      topic: 'prime-seat-tysons-vishnu',
+      topic: 'prime-seat-alerts',
     };
 
     const postReq = new NextRequest('http://localhost:3000/api/alerts', {
@@ -87,8 +87,8 @@ describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
     expect(postJson.count).toBe(1);
     expect(postJson.alerts[0].seatKey).toBe('E9');
 
-    // Retrieve via GET /api/alerts?userId=usr_vishnu_prime
-    const getReq = new NextRequest('http://localhost:3000/api/alerts?userId=usr_vishnu_prime');
+    // Retrieve via GET /api/alerts?userId=usr_patron_prime
+    const getReq = new NextRequest('http://localhost:3000/api/alerts?userId=usr_patron_prime');
     const getRes = await GET(getReq);
     expect(getRes.status).toBe(200);
     const getJson = await getRes.json();
@@ -113,7 +113,7 @@ describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
       row: 'E',
       seatNumber: 8,
       isPrime: true,
-      topic: 'prime-seat-tysons-vishnu',
+      topic: 'prime-seat-alerts',
     };
 
     const postReq = new NextRequest('http://localhost:3000/api/alerts', {

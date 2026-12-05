@@ -30,7 +30,7 @@ describe('Task 1: User Identity & Account Activation System', () => {
     localStorage.clear();
   });
 
-  it('provisions default Vishnu VIP account when no session exists', async () => {
+  it('provisions default Prime Patron VIP account when no session exists', async () => {
     render(
       <UserProvider>
         <TestConsumer />
@@ -38,9 +38,9 @@ describe('Task 1: User Identity & Account Activation System', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('user-handle').textContent).toBe('Vishnu');
+      expect(screen.getByTestId('user-handle').textContent).toBe('Prime Patron');
       expect(screen.getByTestId('user-vip').textContent).toBe('VIP');
-      expect(screen.getByTestId('user-topic').textContent).toBe('prime-seat-tysons-vishnu');
+      expect(screen.getByTestId('user-topic').textContent).toBe('prime-seat-alerts');
     });
   });
 

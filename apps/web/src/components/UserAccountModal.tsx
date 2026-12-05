@@ -262,7 +262,7 @@ export const UserAccountModal: React.FC<UserAccountModalProps> = ({ isOpen, onCl
                   type="text"
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
-                  placeholder="e.g. VISHNU-PRIME or your name"
+                  placeholder="e.g. PATRON-PRIME or your name"
                   className="flex-1 bg-black/60 border border-neutral-700 rounded-xl px-3 py-2 text-xs text-white placeholder-neutral-500 focus:outline-none focus:border-sky-500"
                 />
                 <button

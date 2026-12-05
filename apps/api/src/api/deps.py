@@ -30,7 +30,7 @@ def get_settings() -> Dict[str, str]:
         "rest_url": rest_url,
         "rest_token": rest_token,
         "native_redis_url": native_url,
-        "ntfy_topic": os.getenv("NTFY_TOPIC") or env.get("NTFY_TOPIC") or "prime-seat-tysons-vishnu",
+        "ntfy_topic": os.getenv("NTFY_TOPIC") or env.get("NTFY_TOPIC") or "prime-seat-alerts",
         "cors_origins": os.getenv("CORS_ORIGINS") or "http://localhost:3000,http://127.0.0.1:3000",
         "api_key": (os.getenv("FASTAPI_API_KEY") or env.get("FASTAPI_API_KEY") or "").strip(),
     }

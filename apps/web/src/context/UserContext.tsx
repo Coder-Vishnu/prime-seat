@@ -13,13 +13,15 @@ export interface UserProfile {
   createdAt: string;
 }
 
+const DEFAULT_NTFY_TOPIC = process.env.NEXT_PUBLIC_NTFY_TOPIC || 'prime-seat-alerts';
+
 export const PRESET_ACCOUNTS: Record<string, UserProfile> = {
-  'VISHNU-PRIME': {
-    id: 'usr_vishnu_prime',
-    handle: 'Vishnu',
-    activationCode: 'VISHNU-PRIME',
+  'PATRON-PRIME': {
+    id: 'usr_patron_prime',
+    handle: 'Prime Patron',
+    activationCode: 'PATRON-PRIME',
     isVip: true,
-    topic: 'prime-seat-tysons-vishnu',
+    topic: DEFAULT_NTFY_TOPIC,
     createdAt: '2026-11-30T00:00:00.000Z',
   },
   'VIP-TYSONS': {
@@ -63,8 +65,8 @@ export const UserProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       if (stored) {
         setUser(JSON.parse(stored));
       } else {
-        // Auto-provision Vishnu VIP account as active profile if none exists
-        const defaultUser = PRESET_ACCOUNTS['VISHNU-PRIME'];
+        // Auto-provision default Prime Patron profile if none exists
+        const defaultUser = PRESET_ACCOUNTS['PATRON-PRIME'];
         setUser(defaultUser);
         localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(defaultUser));
       }
@@ -156,10 +158,10 @@ export function useUser(): UserContextType {
   if (!context) {
     // Graceful fallback for isolated component unit testing
     return {
-      user: PRESET_ACCOUNTS['VISHNU-PRIME'],
+      user: PRESET_ACCOUNTS['PATRON-PRIME'],
       isAuthenticated: true,
       isLoaded: true,
-      login: async () => PRESET_ACCOUNTS['VISHNU-PRIME'],
+      login: async () => PRESET_ACCOUNTS['PATRON-PRIME'],
       logout: () => {},
       updateUserTopic: () => {},
     };

@@ -178,7 +178,7 @@ export async function POST(req: NextRequest) {
         isPrime: Boolean(item.isPrime),
         dropProbability: item.dropProbability,
         status,
-        topic: item.topic || 'prime-seat-tysons-vishnu',
+        topic: item.topic || process.env.NTFY_TOPIC || 'prime-seat-alerts',
         createdAt: item.createdAt || new Date().toISOString(),
         triggeredAt,
       };
