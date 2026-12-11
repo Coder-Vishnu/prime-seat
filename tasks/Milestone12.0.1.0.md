@@ -3,8 +3,8 @@
 **Version:** 12.0.1.0 (starting version, from package.json PATCH +1, BUILD reset to 0)  
 **Date Created:** 2026-12-11  
 **Date Started:** 2026-12-11  
-**Date Completed:** YYYY-MM-DD (when all tasks complete)  
-**Status:** In Progress  
+**Date Completed:** 2026-12-11  
+**Status:** Complete  
 **Based on:** User feature request — preserve default Any-Seat / single + automatic group highlight alerts, and add an explicit manual Consecutive-Seats-Only group alert mode requiring `N+` (default `2+`, selectable `2`, `3`, `4`, `5`, `6+`) physically adjacent side-by-side seats to open together before notifying.
 
 Adds an opt-in **Consecutive Seats Only** group alert mode alongside the existing default **Any Seat** watchlist behavior, letting users arm alerts that stay silent on isolated single-seat drops and notify only when at least `N` (`2+`) physically consecutive seats open next to each other.
@@ -34,7 +34,7 @@ Each task completion increments the BUILD number (4th digit) by 1:
 
 ## Progress Summary
 
-**Completion:** 4 of 5 tasks complete (80%)
+**Completion:** 5 of 5 tasks complete (100%)
 
 | Task | Priority | Status | Version | Deployed / Verified |
 | :--- | :--- | :--- | :--- | :--- |
@@ -42,7 +42,7 @@ Each task completion increments the BUILD number (4th digit) by 1:
 | Task 1: Alert Schema Contract & Consecutive-Run Matching Engine | HIGH | ✅ Complete | `12.0.1.1` | 2026-12-11 |
 | Task 2: UI Mode Toggle, Group Size Selector & Saved Alerts Badges | HIGH | ✅ Complete | `12.0.1.2` | 2026-12-11 |
 | Task 3: Backend Immediate Check, Poller & Daemon Group Suppression/Rearm | CRITICAL | ✅ Complete | `12.0.1.3` | 2026-12-11 |
-| Task 4: Automated Verification Suite & Build Check | CRITICAL | Pending | `12.0.1.4` | - |
+| Task 4: Automated Verification Suite & Build Check | CRITICAL | ✅ Complete | `12.0.1.4` | 2026-12-11 |
 
 **Status Legend:**
 - ⏳ Pending: not started
@@ -232,7 +232,7 @@ Enforce `CONSECUTIVE_GROUP` semantics across every backend evaluation path—ini
 
 **Estimated Time:** 1 hour  
 **Actual Time:** [Fill in when complete]  
-**Status:** Pending  
+**Status:** ✅ Complete  
 **Version:** `12.0.1.4`  
 **Dependencies:** Task 3  
 
@@ -257,10 +257,10 @@ Add unit and integration test cases covering all UI, Next.js API, FastAPI, and d
 3. Run full test suites, type checking, lint, and `next build`.
 
 ### Verification Gates & Testing
-- [ ] `cd apps/web && npx tsc --noEmit` passes with 0 errors
-- [ ] `cd apps/web && npm test` passes 100%
-- [ ] `cd apps/web && npm run build` succeeds cleanly
-- [ ] `cd apps/api && pytest` passes 100%
+- [x] `cd apps/web && npx tsc --noEmit` passes with 0 errors
+- [x] `cd apps/web && npm test` passes 100%
+- [x] `cd apps/web && npm run build` succeeds cleanly
+- [x] `cd apps/api && pytest` passes 100%
 
 ### Success Criteria
 - All new and existing Vitest and Pytest suites pass with 0 skipped/relaxed assertions
