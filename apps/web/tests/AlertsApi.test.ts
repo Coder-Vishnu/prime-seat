@@ -232,4 +232,127 @@ describe('Task 2: Cloud Redis Persistent Alerts & User Association', () => {
     const getJson = await getRes.json();
     expect(getJson.alerts.length).toBe(0);
   });
+
+  it('suppresses single-seat and aisle-split immediate drops for CONSECUTIVE_GROUP while firing on 2+ adjacent seats', async () => {
+    // Live seatmap: L7 is open, L8 & L9 are open across the aisle (cols 16 vs 9), E8 is open alone, E9 is occupied
+    mockStore.set(
+      'prime-seat:seats:145280219',
+      JSON.stringify({
+        totalSeats: 262,
+        occupiedSeatKeys: ['E9'],
+        seats: [
+          { row: 'E', number: 8, grid_col: 17 },
+          { row: 'E', number: 9, grid_col: 16 },
+          { row: 'L', number: 8, grid_col: 16 },
+          { row: 'L', number: 9, grid_col: 9 },
+        ],
+      })
+    );
+
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue(new Response('{}', { status: 200 }));
+
+    // 1. E8 (open) + E9 (occupied) in CONSECUTIVE_GROUP min=2 -> stays ARMED, 0 ntfy calls
+    const singleOpenRes = await POST(
+      new NextRequest('http://localhost:3000/api/alerts', {
+        method: 'POST',
+        body: JSON.stringify([
+          {
+            userId: 'usr_grp_1',
+            showtimeId: '145280219',
+            row: 'E',
+            seatNumber: 8,
+            alertMode: 'CONSECUTIVE_GROUP',
+            minGroupSize: 2,
+            groupId: 'grp_e',
+          },
+          {
+            userId: 'usr_grp_1',
+            showtimeId: '145280219',
+            row: 'E',
+            seatNumber: 9,
+            alertMode: 'CONSECUTIVE_GROUP',
+            minGroupSize: 2,
+            groupId: 'grp_e',
+          },
+        ]),
+      })
+    );
+    const singleOpenJson = await singleOpenRes.json();
+    expect(singleOpenJson.alerts.every((a: any) => a.status === 'ARMED')).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 2. L8 & L9 both open across an aisle -> still ARMED, 0 ntfy calls
+    const aisleRes = await POST(
+      new NextRequest('http://localhost:3000/api/alerts', {
+        method: 'POST',
+        body: JSON.stringify([
+          {
+            userId: 'usr_grp_2',
+            showtimeId: '145280219',
+            row: 'L',
+            seatNumber: 8,
+            alertMode: 'CONSECUTIVE_GROUP',
+            minGroupSize: 2,
+            groupId: 'grp_l',
+          },
+          {
+            userId: 'usr_grp_2',
+            showtimeId: '145280219',
+            row: 'L',
+            seatNumber: 9,
+            alertMode: 'CONSECUTIVE_GROUP',
+            minGroupSize: 2,
+            groupId: 'grp_l',
+          },
+        ]),
+      })
+    );
+    const aisleJson = await aisleRes.json();
+    expect(aisleJson.alerts.every((a: any) => a.status === 'ARMED')).toBe(true);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // 3. E8 + E9 both open (E9 no longer occupied) -> DROPPED & ntfy triggered once
+    mockStore.set(
+      'prime-seat:seats:145280219',
+      JSON.stringify({
+        totalSeats: 262,
+        occupiedSeatKeys: ['E10'],
+        seats: [
+          { row: 'E', number: 8, grid_col: 17 },
+          { row: 'E', number: 9, grid_col: 16 },
+        ],
+      })
+    );
+    const matchRes = await POST(
+      new NextRequest('http://localhost:3000/api/alerts', {
+        method: 'POST',
+        body: JSON.stringify([
+          {
+            userId: 'usr_grp_3',
+            showtimeId: '145280219',
+            row: 'E',
+            seatNumber: 8,
+            alertMode: 'CONSECUTIVE_GROUP',
+            minGroupSize: 2,
+            groupId: 'grp_e_match',
+          },
+          {
+            userId: 'usr_grp_3',
+            showtimeId: '145280219',
+            row: 'E',
+            seatNumber: 9,
+            alertMode: 'CONSECUTIVE_GROUP',
+            minGroupSize: 2,
+            groupId: 'grp_e_match',
+          },
+        ]),
+      })
+    );
+    const matchJson = await matchRes.json();
+    expect(matchJson.alerts.every((a: any) => a.status === 'DROPPED')).toBe(true);
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    const sentBody = JSON.parse(String(fetchSpy.mock.calls[0][1]?.body));
+    expect(sentBody.title).toContain('CONSECUTIVE 2+ MATCH');
+    fetchSpy.mockRestore();
+  });
 });

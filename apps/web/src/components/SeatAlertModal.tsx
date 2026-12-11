@@ -32,8 +32,15 @@ export interface SeatAlertModalProps {
   movie: Movie | null;
   theatreName?: string;
   auditoriumName?: string;
+  initialAlertMode?: 'ANY_SEAT' | 'CONSECUTIVE_GROUP';
+  initialMinGroupSize?: number;
   onClose: () => void;
   onArmAlerts?: (armedSeats: SeatData[]) => void;
+  onAlertConfigChange?: (meta: {
+    alertMode: 'ANY_SEAT' | 'CONSECUTIVE_GROUP';
+    minGroupSize: number;
+    groupId?: string;
+  }) => void;
 }
 
 const STORAGE_KEY = 'prime-seat:alerts';
@@ -75,12 +82,19 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
   movie,
   theatreName = 'AMC Tysons Corner 16',
   auditoriumName,
+  initialAlertMode = 'ANY_SEAT',
+  initialMinGroupSize = 2,
   onClose,
   onArmAlerts,
+  onAlertConfigChange,
 }) => {
   const { user } = useUser();
   const [isAlertSet, setIsAlertSet] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [alertMode, setAlertMode] = useState<'ANY_SEAT' | 'CONSECUTIVE_GROUP'>(initialAlertMode);
+  const [minGroupSize, setMinGroupSize] = useState<number>(
+    Math.max(2, Math.floor(initialMinGroupSize || 2))
+  );
 
   const targetSeats: SeatData[] = useMemo(() => {
     if (seats && seats.length > 0) return seats;
@@ -105,10 +119,17 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
     if (targetSeats.length === 0 || !showtime) return;
     const list = getSavedAlerts();
     if (isMulti) {
-      const hasAny = targetSeats.some((s) =>
-        list.some((a) => a.showtimeId === showtime.id && a.row === s.row && a.seatNumber === s.number)
+      const matching = list.filter(
+        (a) =>
+          a.showtimeId === showtime.id &&
+          targetSeats.some((s) => a.row === s.row && a.seatNumber === s.number)
       );
-      setIsAlertSet(hasAny);
+      setIsAlertSet(matching.length > 0);
+      const consecutiveMatch = matching.find((a) => a.alertMode === 'CONSECUTIVE_GROUP');
+      if (consecutiveMatch) {
+        setAlertMode('CONSECUTIVE_GROUP');
+        setMinGroupSize(Math.max(2, consecutiveMatch.minGroupSize || 2));
+      }
     } else if (singleSeat) {
       const exists = list.some(
         (a) => a.showtimeId === showtime.id && a.row === singleSeat.row && a.seatNumber === singleSeat.number
@@ -122,12 +143,20 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
           if (data && data.success && Array.isArray(data.alerts)) {
-            const hasServerMatch = targetSeats.some((s) =>
-              data.alerts.some(
-                (a: any) => a.showtimeId === showtime.id && a.row === s.row && a.seatNumber === s.number
-              )
+            const serverMatches = data.alerts.filter(
+              (a: any) =>
+                a.showtimeId === showtime.id &&
+                targetSeats.some((s) => a.row === s.row && a.seatNumber === s.number)
             );
+            const hasServerMatch = serverMatches.length > 0;
             setIsAlertSet(hasServerMatch);
+            const serverConsecutive = serverMatches.find(
+              (a: any) => a.alertMode === 'CONSECUTIVE_GROUP'
+            );
+            if (serverConsecutive) {
+              setAlertMode('CONSECUTIVE_GROUP');
+              setMinGroupSize(Math.max(2, Number(serverConsecutive.minGroupSize) || 2));
+            }
             if (!hasServerMatch) {
               targetSeats.forEach((s) => removeAlert(showtime.id, s.row, s.number));
             }
@@ -162,6 +191,13 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
       setToastMessage(isMulti ? 'Watchlist alerts removed.' : 'Alert removed.');
       if (onArmAlerts) onArmAlerts([]);
     } else {
+      const effectiveMode: 'ANY_SEAT' | 'CONSECUTIVE_GROUP' = isMulti ? alertMode : 'ANY_SEAT';
+      const effectiveMinGroupSize =
+        effectiveMode === 'CONSECUTIVE_GROUP' ? Math.max(2, minGroupSize) : undefined;
+      const effectiveGroupId =
+        effectiveMode === 'CONSECUTIVE_GROUP'
+          ? `grp_${currentUserId}_${showtime.id}`
+          : undefined;
       const alertRecords: any[] = [];
       targetSeats.forEach((s) => {
         const newAlert: SavedAlert = {
@@ -177,6 +213,9 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
           seatNumber: s.number,
           isPrime: s.is_prime,
           dropProbability: s.drop_probability,
+          alertMode: effectiveMode,
+          ...(effectiveMinGroupSize !== undefined ? { minGroupSize: effectiveMinGroupSize } : {}),
+          ...(effectiveGroupId ? { groupId: effectiveGroupId } : {}),
           createdAt: new Date().toISOString(),
         };
         saveAlert(newAlert);
@@ -197,6 +236,9 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
           dropProbability: s.drop_probability,
           status: 'ARMED',
           topic: currentTopic,
+          alertMode: effectiveMode,
+          ...(effectiveMinGroupSize !== undefined ? { minGroupSize: effectiveMinGroupSize } : {}),
+          ...(effectiveGroupId ? { groupId: effectiveGroupId } : {}),
           createdAt: new Date().toISOString(),
         });
       });
@@ -224,10 +266,19 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
       setIsAlertSet(true);
       setToastMessage(
         isMulti
-          ? `⚡ Watchlist armed! Monitoring ${targetSeats.length} target seats.`
+          ? effectiveMode === 'CONSECUTIVE_GROUP'
+            ? `⚡ Consecutive ${effectiveMinGroupSize}+ group alert armed across ${targetSeats.length} seats!`
+            : `⚡ Watchlist armed! Monitoring ${targetSeats.length} target seats.`
           : `⚡ Alert set for Row ${singleSeat.row}, Seat ${singleSeat.number}!`
       );
       if (onArmAlerts) onArmAlerts(targetSeats);
+      if (onAlertConfigChange) {
+        onAlertConfigChange({
+          alertMode: effectiveMode,
+          minGroupSize: effectiveMinGroupSize ?? 2,
+          groupId: effectiveGroupId,
+        });
+      }
     }
 
     setTimeout(() => setToastMessage(null), 3500);
@@ -261,10 +312,16 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
                   PRIME SIGHTLINE
                 </span>
               )}
-              {isMulti && (
+              {isMulti && alertMode === 'ANY_SEAT' && (
                 <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
                   ANY-SEAT ALERT
+                </span>
+              )}
+              {isMulti && alertMode === 'CONSECUTIVE_GROUP' && (
+                <span className="text-[10px] px-2 py-0.5 rounded font-bold bg-violet-500/20 text-violet-300 border border-violet-500/40 flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" />
+                  CONSECUTIVE {minGroupSize}+ ONLY
                 </span>
               )}
             </div>
@@ -285,30 +342,101 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
           </button>
         </div>
 
-        {/* Multi-seat Target Chips List */}
+        {/* Multi-seat Target Chips List & Trigger Mode Selector */}
         {isMulti && (
-          <div className="flex flex-col gap-2">
-            <span className="text-[11px] uppercase tracking-wider font-semibold text-neutral-400">
-              Monitored Target Pool ({targetSeats.length} Seats):
-            </span>
-            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
-              {targetSeats.map((s) => (
-                <span
-                  key={`${s.row}-${s.number}`}
-                  className={`text-xs px-2.5 py-1 rounded-lg border font-mono font-medium flex items-center gap-1 ${
-                    s.is_prime
-                      ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
-                      : 'bg-neutral-800 border-neutral-700 text-neutral-200'
+          <>
+            <div className="flex flex-col gap-2">
+              <span className="text-[11px] uppercase tracking-wider font-semibold text-neutral-400">
+                Monitored Target Pool ({targetSeats.length} Seats):
+              </span>
+              <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto pr-1">
+                {targetSeats.map((s) => (
+                  <span
+                    key={`${s.row}-${s.number}`}
+                    className={`text-xs px-2.5 py-1 rounded-lg border font-mono font-medium flex items-center gap-1 ${
+                      s.is_prime
+                        ? 'bg-sky-500/15 border-sky-500/40 text-sky-300'
+                        : 'bg-neutral-800 border-neutral-700 text-neutral-200'
+                    }`}
+                  >
+                    <span>
+                      Row {s.row} #{s.number}
+                    </span>
+                    {s.is_prime && <span className="text-[9px] text-sky-400">★</span>}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-col gap-2 rounded-xl border border-neutral-800 bg-neutral-950/60 p-3">
+              <span className="text-[11px] uppercase tracking-wider font-semibold text-neutral-400">
+                Alert Trigger Mode
+              </span>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="alert-mode-any-seat"
+                  onClick={() => setAlertMode('ANY_SEAT')}
+                  className={`p-2.5 rounded-lg border text-left transition ${
+                    alertMode === 'ANY_SEAT'
+                      ? 'bg-amber-500/15 border-amber-500/50 text-amber-200'
+                      : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-700'
                   }`}
                 >
-                  <span>
-                    Row {s.row} #{s.number}
-                  </span>
-                  {s.is_prime && <span className="text-[9px] text-sky-400">★</span>}
-                </span>
-              ))}
+                  <div className="text-xs font-bold">Any Seat (Default)</div>
+                  <div className="text-[10px] text-neutral-400 mt-0.5 leading-snug">
+                    Singles, scattered drops &amp; auto pair highlights
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  data-testid="alert-mode-consecutive-group"
+                  onClick={() => setAlertMode('CONSECUTIVE_GROUP')}
+                  className={`p-2.5 rounded-lg border text-left transition ${
+                    alertMode === 'CONSECUTIVE_GROUP'
+                      ? 'bg-violet-500/20 border-violet-400/60 text-violet-200'
+                      : 'bg-neutral-900 border-neutral-800 text-neutral-400 hover:border-neutral-700'
+                  }`}
+                >
+                  <div className="text-xs font-bold">Consecutive Seats Only</div>
+                  <div className="text-[10px] text-neutral-400 mt-0.5 leading-snug">
+                    Only notify when {minGroupSize}+ seats open side-by-side
+                  </div>
+                </button>
+              </div>
+
+              {alertMode === 'CONSECUTIVE_GROUP' && (
+                <div className="pt-2 border-t border-neutral-800/80 flex flex-col gap-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-neutral-300 font-medium">Minimum consecutive seats</span>
+                    <span className="font-mono font-bold text-violet-300">{minGroupSize}+ together</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {[2, 3, 4, 5, 6].map((size) => (
+                      <button
+                        key={size}
+                        type="button"
+                        data-testid={`min-group-size-${size}`}
+                        onClick={() => setMinGroupSize(size)}
+                        className={`flex-1 py-1.5 rounded-lg font-mono text-xs font-bold border transition ${
+                          minGroupSize === size
+                            ? 'bg-violet-500 text-white border-violet-400 shadow-sm'
+                            : 'bg-neutral-900 text-neutral-300 border-neutral-800 hover:border-neutral-700'
+                        }`}
+                      >
+                        {size}+
+                      </button>
+                    ))}
+                  </div>
+                  {targetSeats.length < minGroupSize && (
+                    <p className="text-[10px] text-amber-300 mt-0.5">
+                      Select at least {minGroupSize} seats in the same row for a {minGroupSize}+ consecutive match.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
-          </div>
+          </>
         )}
 
         {/* Seat Status & Churn Analytics Box */}
@@ -371,13 +499,25 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
                 />
               </div>
               <p className="text-[11px] text-neutral-400 mt-1 leading-relaxed">
-                By targeting <strong className="text-white">{targetSeats.length} seats</strong>{' '}
-                simultaneously, your probability of securing a prime seat jumps from ~
-                {((targetSeats[0]?.drop_probability || 0.35) * 100).toFixed(0)}% to{' '}
-                <strong className="text-emerald-300">
-                  {(combinedDropProbability * 100).toFixed(0)}%
-                </strong>
-                . An alert triggers the moment <em>any one</em> of these seats drops!
+                {alertMode === 'CONSECUTIVE_GROUP' ? (
+                  <>
+                    Targeting <strong className="text-white">{targetSeats.length} seats</strong> in{' '}
+                    <strong className="text-violet-300">Consecutive {minGroupSize}+ Only</strong> mode.
+                    Isolated single-seat openings will be ignored until at least{' '}
+                    <strong className="text-white">{minGroupSize} adjacent seats</strong> open next to
+                    each other!
+                  </>
+                ) : (
+                  <>
+                    By targeting <strong className="text-white">{targetSeats.length} seats</strong>{' '}
+                    simultaneously, your probability of securing a prime seat jumps from ~
+                    {((targetSeats[0]?.drop_probability || 0.35) * 100).toFixed(0)}% to{' '}
+                    <strong className="text-emerald-300">
+                      {(combinedDropProbability * 100).toFixed(0)}%
+                    </strong>
+                    . An alert triggers the moment <em>any one</em> of these seats drops!
+                  </>
+                )}
               </p>
             </div>
           )}
@@ -411,7 +551,12 @@ export const SeatAlertModal: React.FC<SeatAlertModalProps> = ({
                 </>
               ) : (
                 <>
-                  <span>⚡</span> {isMulti ? `Set Watchlist Alert (${targetSeats.length} Seats)` : 'Set Churn Reclamation Alert'}
+                  <span>⚡</span>{' '}
+                  {isMulti
+                    ? alertMode === 'CONSECUTIVE_GROUP'
+                      ? `Set Consecutive ${minGroupSize}+ Alert (${targetSeats.length} Seats)`
+                      : `Set Watchlist Alert (${targetSeats.length} Seats)`
+                    : 'Set Churn Reclamation Alert'}
                 </>
               )}
             </button>

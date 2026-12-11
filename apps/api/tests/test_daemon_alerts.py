@@ -416,3 +416,167 @@ def test_filter_consecutive_runs_and_notification_formatting():
     assert "Consecutive Rule: 3+ seats side-by-side" in msg
     assert "L7-L8" not in msg
 
+
+def _seed_consecutive_watchers(
+    fake_redis: InMemoryRedis,
+    showtime_id: str,
+    user_id: str,
+    topic: str,
+    seat_keys,
+    *,
+    min_group_size: int = 2,
+    group_id: str = "grp_test",
+):
+    for sk in seat_keys:
+        alert_id = f"alert_{user_id}_{showtime_id}_{sk}"
+        fake_redis.set(
+            f"prime-seat:alert:{alert_id}",
+            json.dumps(
+                {
+                    "id": alert_id,
+                    "userId": user_id,
+                    "showtimeId": showtime_id,
+                    "seatKey": sk,
+                    "row": sk[0],
+                    "seatNumber": int(sk[1:]),
+                    "status": "ARMED",
+                    "topic": topic,
+                    "alertMode": "CONSECUTIVE_GROUP",
+                    "minGroupSize": min_group_size,
+                    "groupId": group_id,
+                }
+            ),
+        )
+        fake_redis.set(f"prime-seat:watchers:{showtime_id}:{sk}", json.dumps([alert_id]))
+        fake_redis.hset(
+            f"prime-seat:watchers:{showtime_id}",
+            sk,
+            json.dumps(
+                {
+                    "alertId": alert_id,
+                    "topic": topic,
+                    "userId": user_id,
+                    "alertMode": "CONSECUTIVE_GROUP",
+                    "minGroupSize": min_group_size,
+                    "groupId": group_id,
+                }
+            ),
+        )
+
+
+@pytest.mark.asyncio
+async def test_consecutive_group_daemon_suppresses_singles_aisles_and_rearms_broken_runs(monkeypatch):
+    fake_redis = InMemoryRedis()
+    showtime_id = "145280219"
+    topic = "prime-seat-test-topic"
+    _seed_consecutive_watchers(
+        fake_redis,
+        showtime_id,
+        "usr_group",
+        topic,
+        ["E8", "E9", "E10", "L8", "L9"],
+        min_group_size=2,
+        group_id="grp_main",
+    )
+
+    parsed_seats = [
+        {"row": "E", "number": n, "x": 800 - (n - 1) * 34} for n in range(1, 25)
+    ] + [
+        {"row": "L", "number": n, "x": 700 - (n - 1) * 34 if n <= 8 else 700 - (n - 1) * 34 - 220}
+        for n in range(1, 17)
+    ]
+
+    daemon = _make_clean_daemon(monkeypatch)
+    daemon._redis_client = fake_redis
+    daemon.send_push_to_topic = AsyncMock()
+
+    # 1. E8 drops alone -> suppressed! Stays ARMED, watcher stays active, 0 pushes
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["E8"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        parsed_seats=parsed_seats,
+        current_occupied_set={"E9", "E10", "L8", "L9"},
+    )
+    assert daemon.send_push_to_topic.await_count == 0
+    assert json.loads(fake_redis.get(f"prime-seat:alert:alert_usr_group_{showtime_id}_E8"))["status"] == "ARMED"
+    assert fake_redis.get(f"prime-seat:watchers:{showtime_id}:E8") is not None
+
+    # 2. L8 and L9 drop across an aisle -> still suppressed!
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["L8", "L9"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        parsed_seats=parsed_seats,
+        current_occupied_set={"E9", "E10"},
+    )
+    assert daemon.send_push_to_topic.await_count == 0
+
+    # 3. E9 drops while E8 is still open -> triggers CONSECUTIVE 2+ MATCH (E8-E9), disarms E8 & E9
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["E9"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        parsed_seats=parsed_seats,
+        current_occupied_set={"E10"},
+    )
+    assert daemon.send_push_to_topic.await_count == 1
+    kwargs = daemon.send_push_to_topic.await_args.kwargs
+    assert "CONSECUTIVE 2+ MATCH" in kwargs["custom_title"]
+    assert "E8-E9" in kwargs["custom_title"]
+    assert json.loads(fake_redis.get(f"prime-seat:alert:alert_usr_group_{showtime_id}_E8"))["status"] == "DROPPED"
+    assert json.loads(fake_redis.get(f"prime-seat:alert:alert_usr_group_{showtime_id}_E9"))["status"] == "DROPPED"
+    assert fake_redis.get(f"prime-seat:watchers:{showtime_id}:E8") is None
+    assert fake_redis.get(f"prime-seat:watchers:{showtime_id}:E9") is None
+
+    # 4. E9 is re-booked while E8 stays open -> breaks the pair, so BOTH E9 and E8 re-arm!
+    await daemon.rearm_occupied_alerts(showtime_id, {"E9", "E10"}, parsed_seats=parsed_seats)
+    assert json.loads(fake_redis.get(f"prime-seat:alert:alert_usr_group_{showtime_id}_E9"))["status"] == "ARMED"
+    assert json.loads(fake_redis.get(f"prime-seat:alert:alert_usr_group_{showtime_id}_E8"))["status"] == "ARMED"
+    assert fake_redis.get(f"prime-seat:watchers:{showtime_id}:E8") is not None
+
+
+@pytest.mark.asyncio
+async def test_consecutive_group_min_size_3_suppresses_pair_and_triggers_on_triple(monkeypatch):
+    fake_redis = InMemoryRedis()
+    showtime_id = "145280219"
+    topic = "prime-seat-test-topic"
+    _seed_consecutive_watchers(
+        fake_redis,
+        showtime_id,
+        "usr_triple",
+        topic,
+        ["F9", "F10", "F11"],
+        min_group_size=3,
+        group_id="grp_triple",
+    )
+
+    daemon = _make_clean_daemon(monkeypatch)
+    daemon._redis_client = fake_redis
+    daemon.send_push_to_topic = AsyncMock()
+
+    # Pair F9+F10 opens while F11 stays occupied -> suppressed for minGroupSize=3
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["F9", "F10"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        current_occupied_set={"F11"},
+    )
+    assert daemon.send_push_to_topic.await_count == 0
+
+    # F11 drops -> F9-F11 triple matches!
+    await daemon.trigger_seat_alerts(
+        showtime_id,
+        ["F11"],
+        "Avengers: Doomsday",
+        f"https://www.amctheatres.com/showtimes/{showtime_id}/seats",
+        current_occupied_set=set(),
+    )
+    assert daemon.send_push_to_topic.await_count == 1
+    assert "CONSECUTIVE 3+ MATCH" in daemon.send_push_to_topic.await_args.kwargs["custom_title"]
+
+

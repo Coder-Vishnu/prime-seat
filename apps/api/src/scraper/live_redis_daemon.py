@@ -1194,7 +1194,7 @@ class LiveRedisDaemon:
                     )
 
             # Auto-rearm any DROPPED alerts whose seats have been re-booked (back to OCCUPIED)
-            await self.rearm_occupied_alerts(showtime_id, current_occupied_set)
+            await self.rearm_occupied_alerts(showtime_id, current_occupied_set, parsed_seats=parsed_seats)
 
             self.previous_occupied[showtime_id] = current_occupied_set
 
@@ -1391,22 +1391,16 @@ class LiveRedisDaemon:
         except Exception as exc:
             logger.error("Failed to deliver watcher push to %s: %s", topic, exc)
 
-    def _get_open_dropped_seats_for_user(
+    def _load_user_showtime_alerts(
         self,
         showtime_id: str,
         user_id: str,
-        current_occupied_set: Optional[Set[str]],
-    ) -> List[str]:
-        """
-        Finds seats for this user/showtime that previously dropped (status='DROPPED')
-        and remain currently available on AMC so staggered drops still highlight groups.
-        """
-        if not self._redis_client or current_occupied_set is None:
+    ) -> List[Tuple[str, Dict[str, Any]]]:
+        """Loads all alert records (key, dict) for a user and showtime from Redis."""
+        if not self._redis_client:
             return []
 
-        norm_occupied = {normalize_seat_key(s) for s in current_occupied_set}
-        open_seats: List[str] = []
-
+        results: List[Tuple[str, Dict[str, Any]]] = []
         try:
             alert_keys: List[str] = []
             if user_id and hasattr(self._redis_client, "smembers"):
@@ -1425,7 +1419,7 @@ class LiveRedisDaemon:
                 return []
 
             vals = self._redis_client.mget(alert_keys)
-            for raw in vals:
+            for ak_str, raw in zip(alert_keys, vals):
                 if not raw:
                     continue
                 try:
@@ -1436,16 +1430,93 @@ class LiveRedisDaemon:
                     continue
                 if user_id and str(data.get("userId", "")) != str(user_id):
                     continue
-                if data.get("status") != "DROPPED":
-                    continue
-                seat_raw = data.get("seatKey") or f"{data.get('row', '')}{data.get('seatNumber', '')}"
-                norm_key = normalize_seat_key(str(seat_raw))
-                if norm_key and norm_key not in norm_occupied:
-                    open_seats.append(norm_key)
+                results.append((ak_str, data))
         except Exception as exc:
-            logger.debug("Open dropped seat scan skipped: %s", exc)
+            logger.debug("User showtime alert load skipped: %s", exc)
+
+        return results
+
+    def _get_open_dropped_seats_for_user(
+        self,
+        showtime_id: str,
+        user_id: str,
+        current_occupied_set: Optional[Set[str]],
+    ) -> List[str]:
+        """
+        Finds ANY_SEAT seats for this user/showtime that previously dropped (status='DROPPED')
+        and remain currently available on AMC so staggered drops still highlight groups.
+        """
+        if not self._redis_client or current_occupied_set is None:
+            return []
+
+        norm_occupied = {normalize_seat_key(s) for s in current_occupied_set}
+        open_seats: List[str] = []
+        for _ak, data in self._load_user_showtime_alerts(showtime_id, user_id):
+            if data.get("status") != "DROPPED":
+                continue
+            if normalize_alert_mode(data.get("alertMode")) != "ANY_SEAT":
+                continue
+            seat_raw = data.get("seatKey") or f"{data.get('row', '')}{data.get('seatNumber', '')}"
+            norm_key = normalize_seat_key(str(seat_raw))
+            if norm_key and norm_key not in norm_occupied:
+                open_seats.append(norm_key)
 
         return sort_seat_keys(open_seats)
+
+    def _disarm_seat_watcher(self, showtime_id: str, cand_key: str) -> None:
+        """Removes per-seat and hash-map watcher keys for a seat key (clean and dashed forms)."""
+        clean_key = cand_key.replace("-", "")
+        variants = [clean_key]
+        if len(clean_key) >= 2:
+            variants.append(f"{clean_key[0]}-{clean_key[1:]}")
+        for var in variants:
+            self._redis_client.delete(f"prime-seat:watchers:{showtime_id}:{var}")
+            self._redis_client.hdel(f"prime-seat:watchers:{showtime_id}", var)
+
+    def _rearm_alert_record(self, showtime_id: str, ak_str: str, alert_data: Dict[str, Any]) -> Optional[str]:
+        """Flips a DROPPED alert record back to ARMED and restores its Redis watcher indexes."""
+        raw_seat_key = alert_data.get("seatKey") or f"{alert_data.get('row', '')}{alert_data.get('seatNumber', '')}"
+        clean_seat_key = str(raw_seat_key).replace("-", "").strip()
+        if not clean_seat_key:
+            return None
+
+        alert_id = alert_data.get("id") or ak_str.replace("prime-seat:alert:", "", 1)
+
+        alert_data["status"] = "ARMED"
+        alert_data.pop("triggeredAt", None)
+        self._redis_client.set(ak_str, json.dumps(alert_data))
+
+        watcher_list_key = f"prime-seat:watchers:{showtime_id}:{clean_seat_key}"
+        watchers_raw = self._redis_client.get(watcher_list_key)
+        watchers: List[str] = []
+        if watchers_raw:
+            try:
+                parsed_w = json.loads(watchers_raw.decode() if isinstance(watchers_raw, bytes) else watchers_raw)
+                if isinstance(parsed_w, list):
+                    watchers = parsed_w
+            except Exception:
+                watchers = []
+        if alert_id not in watchers:
+            watchers.append(alert_id)
+        self._redis_client.set(watcher_list_key, json.dumps(watchers))
+
+        watcher_meta: Dict[str, Any] = {
+            "alertId": alert_id,
+            "topic": alert_data.get("topic") or self.ntfy_topic,
+            "userId": alert_data.get("userId", ""),
+            "alertMode": normalize_alert_mode(alert_data.get("alertMode")),
+        }
+        if alert_data.get("minGroupSize") is not None:
+            watcher_meta["minGroupSize"] = normalize_min_group_size(alert_data.get("minGroupSize"))
+        if alert_data.get("groupId"):
+            watcher_meta["groupId"] = alert_data.get("groupId")
+
+        self._redis_client.hset(
+            f"prime-seat:watchers:{showtime_id}",
+            clean_seat_key,
+            json.dumps(watcher_meta),
+        )
+        return clean_seat_key
 
     async def trigger_seat_alerts(
         self,
@@ -1460,14 +1531,18 @@ class LiveRedisDaemon:
         info_text: str = "",
     ) -> None:
         """
-        Updates matched ARMED alert records in Redis to DROPPED, disarms their watchers,
-        and sends one consolidated Singles + Group Highlights push per user/topic.
+        Evaluates dropped seats against active ARMED watchers in Redis:
+          - ANY_SEAT alerts trigger immediately on single or scattered drops.
+          - CONSECUTIVE_GROUP alerts stay ARMED and suppress notifications until a physically
+            adjacent run of length >= minGroupSize is open simultaneously.
         """
         if not self._redis_client:
             return
 
         recipient_drops: Dict[Tuple[str, str], List[str]] = {}
         recipient_alert_records: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+        consecutive_drops: Dict[Tuple[str, str, str], List[Tuple[str, Dict[str, Any], str]]] = {}
+        seen_alert_ids: Set[str] = set()
 
         for seat_key in dropped_seats:
             clean_key = seat_key.replace("-", "")
@@ -1478,36 +1553,51 @@ class LiveRedisDaemon:
             for cand in candidates:
                 try:
                     raw = self._redis_client.get(f"prime-seat:watchers:{showtime_id}:{cand}")
-                    if raw:
-                        alert_ids = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
-                        notified_any = False
-                        for alert_id in alert_ids:
-                            alert_raw = self._redis_client.get(f"prime-seat:alert:{alert_id}")
-                            if alert_raw:
-                                alert_data = json.loads(alert_raw.decode() if isinstance(alert_raw, bytes) else alert_raw)
-                                if alert_data.get("status") == "DROPPED":
-                                    continue  # Already notified, do NOT notify again!
+                    if not raw:
+                        continue
+                    alert_ids = json.loads(raw.decode() if isinstance(raw, bytes) else raw)
+                    disarmed_any_seat = False
+                    for alert_id in alert_ids:
+                        if alert_id in seen_alert_ids:
+                            continue
+                        alert_raw = self._redis_client.get(f"prime-seat:alert:{alert_id}")
+                        if not alert_raw:
+                            continue
+                        alert_data = json.loads(alert_raw.decode() if isinstance(alert_raw, bytes) else alert_raw)
+                        if alert_data.get("status") == "DROPPED":
+                            continue  # Already notified, do NOT notify again!
+                        seen_alert_ids.add(alert_id)
 
-                                alert_data["status"] = "DROPPED"
-                                alert_data["triggeredAt"] = datetime.now(timezone.utc).isoformat()
-                                self._redis_client.set(f"prime-seat:alert:{alert_id}", json.dumps(alert_data))
-                                logger.info("✓ Marked alert '%s' as DROPPED in Redis for seat %s", alert_id, cand)
+                        user_id = str(alert_data.get("userId") or "")
+                        user_topic = alert_data.get("topic") or self.ntfy_topic
+                        mode = normalize_alert_mode(alert_data.get("alertMode"))
 
-                                user_id = str(alert_data.get("userId") or "")
-                                user_topic = alert_data.get("topic") or self.ntfy_topic
-                                bucket_key = (user_id, user_topic)
-                                recipient_drops.setdefault(bucket_key, []).append(normalize_seat_key(cand))
-                                recipient_alert_records.setdefault(bucket_key, []).append(alert_data)
-                                notified_any = True
+                        if mode == "CONSECUTIVE_GROUP":
+                            group_id = str(alert_data.get("groupId") or "__default__")
+                            consecutive_drops.setdefault(
+                                (user_id, user_topic, group_id), []
+                            ).append((alert_id, alert_data, normalize_seat_key(cand)))
+                            continue
 
-                        # Disarm watcher key in Redis so subsequent cycles never re-trigger
-                        if notified_any:
-                            self._redis_client.delete(f"prime-seat:watchers:{showtime_id}:{cand}")
-                            self._redis_client.hdel(f"prime-seat:watchers:{showtime_id}", cand)
-                            logger.info("✓ Disarmed watcher in Redis for seat %s in showtime %s", cand, showtime_id)
+                        alert_data["status"] = "DROPPED"
+                        alert_data["triggeredAt"] = datetime.now(timezone.utc).isoformat()
+                        self._redis_client.set(f"prime-seat:alert:{alert_id}", json.dumps(alert_data))
+                        logger.info("✓ Marked alert '%s' as DROPPED in Redis for seat %s", alert_id, cand)
+
+                        bucket_key = (user_id, user_topic)
+                        recipient_drops.setdefault(bucket_key, []).append(normalize_seat_key(cand))
+                        recipient_alert_records.setdefault(bucket_key, []).append(alert_data)
+                        disarmed_any_seat = True
+
+                    # Disarm ANY_SEAT watcher key in Redis so subsequent cycles never re-trigger
+                    if disarmed_any_seat:
+                        self._redis_client.delete(f"prime-seat:watchers:{showtime_id}:{cand}")
+                        self._redis_client.hdel(f"prime-seat:watchers:{showtime_id}", cand)
+                        logger.info("✓ Disarmed watcher in Redis for seat %s in showtime %s", cand, showtime_id)
                 except Exception as exc:
                     logger.warning("Error checking watchers for seat %s: %s", cand, exc)
 
+        # 1. Dispatch ANY_SEAT notifications (existing default behavior)
         for (user_id, user_topic), newly_dropped_raw in recipient_drops.items():
             newly_dropped = sort_seat_keys(newly_dropped_raw)
             prior_open = self._get_open_dropped_seats_for_user(showtime_id, user_id, current_occupied_set)
@@ -1538,8 +1628,119 @@ class LiveRedisDaemon:
                 tags=tags,
             )
 
-    async def rearm_occupied_alerts(self, showtime_id: str, current_occupied_set: Set[str]) -> None:
-        """Auto-rearms any DROPPED alerts whose seat has become OCCUPIED again (re-booked by another patron)."""
+        # 2. Evaluate CONSECUTIVE_GROUP buckets strictly against minGroupSize + physical layout
+        norm_occupied = (
+            {normalize_seat_key(s) for s in current_occupied_set}
+            if current_occupied_set is not None
+            else None
+        )
+
+        for (user_id, user_topic, group_id), dropped_entries in consecutive_drops.items():
+            user_alerts = self._load_user_showtime_alerts(showtime_id, user_id)
+            group_records: List[Tuple[str, Dict[str, Any], str]] = []
+            for ak_str, rec in user_alerts:
+                if normalize_alert_mode(rec.get("alertMode")) != "CONSECUTIVE_GROUP":
+                    continue
+                rec_gid = str(rec.get("groupId") or "__default__")
+                if rec_gid != group_id:
+                    continue
+                if rec.get("status") != "ARMED":
+                    continue
+                seat_raw = rec.get("seatKey") or f"{rec.get('row', '')}{rec.get('seatNumber', '')}"
+                norm_key = normalize_seat_key(str(seat_raw))
+                if norm_key:
+                    group_records.append((ak_str, rec, norm_key))
+
+            # Fallback if smembers/keys didn't return entries (e.g. partial mock)
+            if not group_records:
+                group_records = [
+                    (f"prime-seat:alert:{aid}", rec, sk)
+                    for aid, rec, sk in dropped_entries
+                ]
+
+            min_size = max(
+                normalize_min_group_size(rec.get("minGroupSize"))
+                for _ak, rec, _sk in group_records
+            )
+            dropped_key_set = {sk for _aid, _rec, sk in dropped_entries}
+
+            if norm_occupied is None:
+                open_group_pool = sort_seat_keys(dropped_key_set)
+            else:
+                open_group_pool = sort_seat_keys(
+                    {
+                        sk
+                        for _ak, _rec, sk in group_records
+                        if sk not in norm_occupied or sk in dropped_key_set
+                    }
+                )
+
+            matching_runs = filter_consecutive_runs(
+                open_group_pool, min_group_size=min_size, parsed_seats=parsed_seats
+            )
+            if not matching_runs:
+                logger.info(
+                    "⏸ Suppressed CONSECUTIVE_%d+ alert for group '%s' (open seats: %s)",
+                    min_size,
+                    group_id,
+                    ", ".join(open_group_pool) or "none",
+                )
+                continue
+
+            matched_keys = {k for run in matching_runs for k in run}
+            now_iso = datetime.now(timezone.utc).isoformat()
+            matched_records_meta: List[Dict[str, Any]] = []
+            newly_dropped_in_match = sort_seat_keys(dropped_key_set & matched_keys) or sort_seat_keys(matched_keys)
+
+            for ak_str, rec, sk in group_records:
+                if sk not in matched_keys:
+                    continue
+                rec["status"] = "DROPPED"
+                rec["triggeredAt"] = now_iso
+                self._redis_client.set(ak_str, json.dumps(rec))
+                self._disarm_seat_watcher(showtime_id, sk)
+                matched_records_meta.append(rec)
+
+            details = resolve_showtime_details(
+                showtime_id,
+                movie_title=movie_title,
+                auditorium_name=auditorium_name,
+                info_text=info_text,
+                alert_records=matched_records_meta,
+            )
+            title, message, tags = build_seat_highlight_notification(
+                details["movie_title"],
+                newly_dropped_in_match,
+                sort_seat_keys(matched_keys),
+                parsed_seats=parsed_seats,
+                show_date=details["show_date"],
+                show_time=details["show_time"],
+                location=details["location"],
+                alert_mode="CONSECUTIVE_GROUP",
+                min_group_size=min_size,
+            )
+            await self.send_push_to_topic(
+                user_topic,
+                details["movie_title"],
+                newly_dropped_in_match,
+                checkout_url,
+                custom_title=title,
+                custom_message=message,
+                tags=tags,
+            )
+
+    async def rearm_occupied_alerts(
+        self,
+        showtime_id: str,
+        current_occupied_set: Set[str],
+        *,
+        parsed_seats: Optional[List[Dict[str, Any]]] = None,
+    ) -> None:
+        """
+        Auto-rearms any DROPPED alerts whose seat has become OCCUPIED again (re-booked by another patron).
+        For CONSECUTIVE_GROUP alerts, if re-booking breaks the remaining contiguous run below minGroupSize,
+        re-arms the remaining open seats in that group so future adjacent openings can match again.
+        """
         if not self._redis_client or not current_occupied_set:
             return
 
@@ -1550,6 +1751,9 @@ class LiveRedisDaemon:
 
             key_strs = [ak.decode() if isinstance(ak, bytes) else str(ak) for ak in alert_keys]
             vals = self._redis_client.mget(key_strs)
+
+            rearmed_groups: Set[Tuple[str, str]] = set()
+            remaining_group_dropped: Dict[Tuple[str, str], List[Tuple[str, Dict[str, Any], str]]] = {}
 
             for ak_str, raw in zip(key_strs, vals):
                 if not raw:
@@ -1570,47 +1774,47 @@ class LiveRedisDaemon:
                     continue
 
                 dashed_key = f"{clean_seat_key[0]}-{clean_seat_key[1:]}" if len(clean_seat_key) >= 2 else clean_seat_key
-                if clean_seat_key not in current_occupied_set and dashed_key not in current_occupied_set:
+                mode = normalize_alert_mode(alert_data.get("alertMode"))
+                uid = str(alert_data.get("userId") or "")
+                gid = str(alert_data.get("groupId") or "__default__")
+
+                if clean_seat_key in current_occupied_set or dashed_key in current_occupied_set:
+                    rearmed = self._rearm_alert_record(showtime_id, ak_str, alert_data)
+                    if rearmed:
+                        logger.info(
+                            "🔄 Auto-rearmed alert '%s' in Redis — seat %s is OCCUPIED again",
+                            alert_data.get("id") or ak_str,
+                            rearmed,
+                        )
+                        if mode == "CONSECUTIVE_GROUP":
+                            rearmed_groups.add((uid, gid))
+                elif mode == "CONSECUTIVE_GROUP":
+                    remaining_group_dropped.setdefault((uid, gid), []).append(
+                        (ak_str, alert_data, normalize_seat_key(clean_seat_key))
+                    )
+
+            # Re-arm remaining open seats in a broken CONSECUTIVE_GROUP if no >= minGroupSize run remains
+            for grp_key in rearmed_groups:
+                leftover = remaining_group_dropped.get(grp_key, [])
+                if not leftover:
                     continue
-
-                alert_id = alert_data.get("id") or ak_str.replace("prime-seat:alert:", "", 1)
-
-                # 1. Flip alert status back to ARMED in Redis
-                alert_data["status"] = "ARMED"
-                alert_data.pop("triggeredAt", None)
-                self._redis_client.set(ak_str, json.dumps(alert_data))
-
-                # 2. Re-register per-seat watcher list
-                watcher_list_key = f"prime-seat:watchers:{showtime_id}:{clean_seat_key}"
-                watchers_raw = self._redis_client.get(watcher_list_key)
-                watchers: List[str] = []
-                if watchers_raw:
-                    try:
-                        parsed_w = json.loads(watchers_raw.decode() if isinstance(watchers_raw, bytes) else watchers_raw)
-                        if isinstance(parsed_w, list):
-                            watchers = parsed_w
-                    except Exception:
-                        watchers = []
-                if alert_id not in watchers:
-                    watchers.append(alert_id)
-                self._redis_client.set(watcher_list_key, json.dumps(watchers))
-
-                # 3. Re-register hash entry for /api/alerts & /api/cron/poll
-                self._redis_client.hset(
-                    f"prime-seat:watchers:{showtime_id}",
-                    clean_seat_key,
-                    json.dumps({
-                        "alertId": alert_id,
-                        "topic": alert_data.get("topic") or self.ntfy_topic,
-                        "userId": alert_data.get("userId", ""),
-                    }),
+                min_size = max(
+                    normalize_min_group_size(rec.get("minGroupSize"))
+                    for _ak, rec, _sk in leftover
                 )
-
-                logger.info(
-                    "🔄 Auto-rearmed alert '%s' in Redis — seat %s is OCCUPIED again",
-                    alert_id,
-                    clean_seat_key,
+                runs = filter_consecutive_runs(
+                    [sk for _ak, _rec, sk in leftover],
+                    min_group_size=min_size,
+                    parsed_seats=parsed_seats,
                 )
+                if not runs:
+                    for ak_str, rec, _sk in leftover:
+                        rearmed = self._rearm_alert_record(showtime_id, ak_str, rec)
+                        if rearmed:
+                            logger.info(
+                                "🔄 Auto-rearmed sibling CONSECUTIVE_GROUP seat %s after neighbor re-book",
+                                rearmed,
+                            )
         except Exception as exc:
             logger.warning("Error during auto-rearm check for showtime %s: %s", showtime_id, exc)
 

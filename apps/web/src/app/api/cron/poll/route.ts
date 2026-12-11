@@ -4,7 +4,11 @@ import { TYSONS_THEATRE } from '@/data/theatres';
 import { getShowtimes, getMovies } from '@/data/showtimes';
 import { getAuditoriumLayout } from '@/data/auditoriums';
 import { redisGet, redisSet, redisHGetAll } from '@/lib/redis';
-import { buildNtfyAlertPayload } from '@/lib/ntfy';
+import {
+  buildNtfyAlertPayload,
+  findConsecutiveSeatGroups,
+  LayoutSeatHint,
+} from '@/lib/ntfy';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -126,6 +130,16 @@ async function handlePoll(request: Request): Promise<NextResponse> {
       const movieTitle = movie?.title || liveData.movieTitle || 'Featured Film';
 
       const topicOpenSeats = new Map<string, string[]>();
+      const layoutSeats: LayoutSeatHint[] =
+        Array.isArray(liveData.seats) && liveData.seats.length > 0 ? liveData.seats : layout.seats;
+
+      interface ConsecutiveWatcherCandidate {
+        seatKey: string;
+        alertId?: string;
+        topic: string;
+        minGroupSize: number;
+      }
+      const consecutiveBuckets = new Map<string, ConsecutiveWatcherCandidate[]>();
 
       for (const seatKey of watchedSeatKeys) {
         // Check if this watched seat is currently available
@@ -137,7 +151,14 @@ async function handlePoll(request: Request): Promise<NextResponse> {
         if (!isAvailable) continue;
 
         // Parse watcher record
-        let watcherInfo: { alertId?: string; topic?: string; userId?: string } = {};
+        let watcherInfo: {
+          alertId?: string;
+          topic?: string;
+          userId?: string;
+          alertMode?: string;
+          minGroupSize?: number;
+          groupId?: string;
+        } = {};
         try {
           watcherInfo = JSON.parse(watchersMap[seatKey]);
         } catch {
@@ -145,6 +166,42 @@ async function handlePoll(request: Request): Promise<NextResponse> {
         }
 
         const targetTopic = watcherInfo.topic || process.env.NTFY_TOPIC || 'prime-seat-alerts';
+
+        let parsedAlert: any = null;
+        if (watcherInfo.alertId) {
+          try {
+            const alertRaw = await redisGet(`prime-seat:alert:${watcherInfo.alertId}`);
+            if (alertRaw) parsedAlert = JSON.parse(alertRaw);
+          } catch {}
+        }
+
+        if (parsedAlert?.status === 'DROPPED') continue;
+
+        const alertMode =
+          parsedAlert?.alertMode === 'CONSECUTIVE_GROUP' ||
+          watcherInfo.alertMode === 'CONSECUTIVE_GROUP'
+            ? 'CONSECUTIVE_GROUP'
+            : 'ANY_SEAT';
+
+        if (alertMode === 'CONSECUTIVE_GROUP') {
+          const minSize = Math.max(
+            2,
+            Math.floor(Number(parsedAlert?.minGroupSize ?? watcherInfo.minGroupSize ?? 2) || 2)
+          );
+          const grpId = String(parsedAlert?.groupId || watcherInfo.groupId || 'default');
+          const uid = String(parsedAlert?.userId || watcherInfo.userId || 'usr_guest');
+          const bucketKey = `${uid}::${targetTopic}::${grpId}`;
+          const arr = consecutiveBuckets.get(bucketKey) || [];
+          arr.push({
+            seatKey,
+            alertId: watcherInfo.alertId,
+            topic: targetTopic,
+            minGroupSize: minSize,
+          });
+          consecutiveBuckets.set(bucketKey, arr);
+          continue;
+        }
+
         const alertCooldownKey = `${st.id}-${seatKey}-${targetTopic}`;
         const lastSent = dispatchCooldownMap.get(alertCooldownKey);
 
@@ -156,15 +213,11 @@ async function handlePoll(request: Request): Promise<NextResponse> {
         dispatchCooldownMap.set(alertCooldownKey, now.getTime());
 
         // Update alert record status in Redis to DROPPED
-        if (watcherInfo.alertId) {
+        if (watcherInfo.alertId && parsedAlert) {
           try {
-            const alertRaw = await redisGet(`prime-seat:alert:${watcherInfo.alertId}`);
-            if (alertRaw) {
-              const parsedAlert = JSON.parse(alertRaw);
-              parsedAlert.status = 'DROPPED';
-              parsedAlert.triggeredAt = now.toISOString();
-              await redisSet(`prime-seat:alert:${watcherInfo.alertId}`, JSON.stringify(parsedAlert));
-            }
+            parsedAlert.status = 'DROPPED';
+            parsedAlert.triggeredAt = now.toISOString();
+            await redisSet(`prime-seat:alert:${watcherInfo.alertId}`, JSON.stringify(parsedAlert));
           } catch {}
         }
 
@@ -173,7 +226,79 @@ async function handlePoll(request: Request): Promise<NextResponse> {
         topicOpenSeats.set(targetTopic, list);
       }
 
-      // Dispatch one consolidated Singles + Group Highlights push per topic for this showtime
+      // Evaluate CONSECUTIVE_GROUP buckets strictly against minGroupSize + physical layout
+      for (const [bucketKey, entries] of consecutiveBuckets.entries()) {
+        const minSize = Math.max(2, ...entries.map((e) => e.minGroupSize));
+        const runs = findConsecutiveSeatGroups(
+          entries.map((e) => e.seatKey),
+          minSize,
+          layoutSeats
+        );
+        if (runs.length === 0) {
+          continue;
+        }
+        const matchedKeys = new Set(runs.flat());
+        const matchedEntries = entries.filter((e) => matchedKeys.has(e.seatKey));
+        const targetTopic = matchedEntries[0]?.topic || process.env.NTFY_TOPIC || 'prime-seat-alerts';
+        const groupCooldownKey = `${st.id}-grp-${bucketKey}`;
+        const lastSent = dispatchCooldownMap.get(groupCooldownKey);
+        if (lastSent && now.getTime() - lastSent < COOLDOWN_MS) {
+          continue;
+        }
+        dispatchCooldownMap.set(groupCooldownKey, now.getTime());
+
+        for (const entry of matchedEntries) {
+          if (entry.alertId) {
+            try {
+              const alertRaw = await redisGet(`prime-seat:alert:${entry.alertId}`);
+              if (alertRaw) {
+                const parsedAlert = JSON.parse(alertRaw);
+                parsedAlert.status = 'DROPPED';
+                parsedAlert.triggeredAt = now.toISOString();
+                await redisSet(`prime-seat:alert:${entry.alertId}`, JSON.stringify(parsedAlert));
+              }
+            } catch {}
+          }
+        }
+
+        try {
+          const checkoutUrl = st.checkoutUrl || `https://www.amctheatres.com/showtimes/${st.id}/seats`;
+          const openSeatKeys = matchedEntries.map((e) => e.seatKey);
+          const payload = buildNtfyAlertPayload({
+            topic: targetTopic,
+            showtimeId: st.id,
+            movieTitle,
+            showDate: st.date,
+            showTime: st.time,
+            theatreName: TYSONS_THEATRE.name,
+            auditoriumName: liveData.auditoriumName || layout.name,
+            seatKeys: openSeatKeys,
+            checkoutUrl,
+            alertMode: 'CONSECUTIVE_GROUP',
+            minGroupSize: minSize,
+            layoutSeats,
+          });
+          const ntfyRes = await fetch('https://ntfy.sh', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+
+          const ntfyData = await ntfyRes.json().catch(() => ({}));
+          dispatches.push({
+            movieTitle,
+            showtime: st.time,
+            auditorium: liveData.auditoriumName || layout.name,
+            seatKey: openSeatKeys.join(', '),
+            topic: targetTopic,
+            ntfyId: ntfyData?.id,
+          });
+        } catch (err) {
+          console.error(`Failed to dispatch consecutive group alert for ${bucketKey}:`, err);
+        }
+      }
+
+      // Dispatch one consolidated Singles + Group Highlights push per topic for ANY_SEAT watchers
       for (const [targetTopic, openSeatKeys] of topicOpenSeats.entries()) {
         try {
           const checkoutUrl = st.checkoutUrl || `https://www.amctheatres.com/showtimes/${st.id}/seats`;
@@ -187,6 +312,7 @@ async function handlePoll(request: Request): Promise<NextResponse> {
             auditoriumName: liveData.auditoriumName || layout.name,
             seatKeys: openSeatKeys,
             checkoutUrl,
+            layoutSeats,
           });
           const ntfyRes = await fetch('https://ntfy.sh', {
             method: 'POST',

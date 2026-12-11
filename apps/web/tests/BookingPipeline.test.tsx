@@ -260,4 +260,72 @@ describe('Milestone 9.0 Integration Gates: Tysons-Only Streamlined Booking Pipel
       global.fetch = originalFetch;
     }
   });
+
+  it('test_gate_10_dock_consecutive_mode_toggle: updates a saved watchlist to CONSECUTIVE_GROUP 3+ via dock controls', async () => {
+    const savedAlerts = [10, 11, 12].map((num) => ({
+      id: `alert_usr_patron_145280219_F${num}`,
+      userId: 'usr_patron',
+      showtimeId: '145280219',
+      movieTitle: 'Avengers: Doomsday',
+      showDate: '2026-12-18',
+      showtime: '6:30 PM',
+      format: 'DOLBY_CINEMA',
+      auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+      row: 'F',
+      seatNumber: num,
+      seatKey: `F${num}`,
+      isPrime: true,
+      dropProbability: 0.72,
+      status: 'ARMED',
+      topic: 'prime-seat-alerts',
+      alertMode: 'ANY_SEAT',
+      createdAt: '2026-12-11T00:00:00.000Z',
+    }));
+
+    const originalFetch = global.fetch;
+    const postPayloads: any[] = [];
+    global.fetch = vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+      if (url.includes('/api/alerts') && init?.method === 'POST') {
+        const parsed = JSON.parse(String(init.body));
+        postPayloads.push(parsed);
+        return { ok: true, json: async () => ({ success: true, count: parsed.length, alerts: parsed }) };
+      }
+      if (url.includes('/api/alerts')) {
+        return { ok: true, json: async () => ({ success: true, alerts: savedAlerts }) };
+      }
+      return { ok: true, json: async () => ({ success: true }) };
+    });
+
+    try {
+      render(
+        <UserProvider>
+          <Home />
+        </UserProvider>
+      );
+
+      fireEvent.click(screen.getByTestId('saved-alerts-btn'));
+      const editBtn = await screen.findByTestId('edit-showtime-seats-145280219');
+      fireEvent.click(editBtn);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('dock-mode-consecutive-group')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByTestId('dock-mode-consecutive-group'));
+      fireEvent.click(screen.getByTestId('dock-min-size-3'));
+
+      const updateBtn = screen.getByTestId('update-watchlist-btn');
+      expect(updateBtn).not.toBeDisabled();
+      fireEvent.click(updateBtn);
+
+      await waitFor(() => {
+        expect(postPayloads.length).toBe(1);
+        expect(postPayloads[0]).toHaveLength(3);
+        expect(postPayloads[0].every((a: any) => a.alertMode === 'CONSECUTIVE_GROUP')).toBe(true);
+        expect(postPayloads[0].every((a: any) => a.minGroupSize === 3)).toBe(true);
+      });
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
 });

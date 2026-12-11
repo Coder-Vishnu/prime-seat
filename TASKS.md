@@ -3,9 +3,9 @@
 > High-level project tracker and milestone dashboard for prime-seat (Prime Seat).  
 > All low-level task execution details live inside `./tasks/Milestone*.md`.
 
-**Current Version**: `12.0.1.1`  
+**Current Version**: `12.0.1.4`  
 **Last Updated**: `2026-12-11`  
-**Active Milestone**: [Milestone 12.0.1.0](./tasks/Milestone12.0.1.0.md) (Manual Consecutive-Seats Group Alert Mode)
+**Active Milestone**: None (Milestone 12.0.1.0 Complete)
 
 ---
 
@@ -13,7 +13,7 @@
 
 | Milestone | Priority | Status | Target Date | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| [Milestone 12.0.1.0](./tasks/Milestone12.0.1.0.md) | HIGH | In Progress | 2026-12-11 | Opt-in Manual Consecutive-Seats-Only Group Alert Mode (`2+`, `3+`, `4+`, `5+`, `6+` physically adjacent seats) with default Any-Seat behavior preserved |
+| None | - | - | - | All current milestones complete |
 
 ---
 
@@ -29,6 +29,7 @@
 
 | Milestone | Date Completed | Final Version | Tasks Count | Deliverables & PR Links |
 | :--- | :--- | :--- | :--- | :--- |
+| [Milestone 12.0.1.0](./tasks/Milestone12.0.1.0.md) | 2026-12-11 | `12.0.1.4` | 5 / 5 | Manual Consecutive-Seats Group Alert Mode (`CONSECUTIVE_GROUP` `2+..6+`, aisle-aware matching, UI mode toggle & Saved Alerts badges, Next.js/FastAPI/daemon suppression & auto-rearm, 87 Vitest + 71 Pytest gates) ([#12.0.1.0](./tasks/Milestone12.0.1.0.md)) |
 | [Milestone 12.0](./tasks/Milestone12.0.md) | 2026-12-01 | `12.0.0.4` | 5 / 5 | FastAPI ASGI Backend, Calibrated PyTorch Churn Endpoint, Pydantic v2 + Sanitizer Validation, Next.js `FASTAPI_URL` Proxy & Swagger `/docs` ([#12](./tasks/Milestone12.0.md)) |
 | [Milestone 11.0](./tasks/Milestone11.0.md) | 2026-11-30 | `11.0.0.5` | 6 / 6 | User Identity & Account Activation, Cloud Redis Saved Alerts API, In-App Saved Alerts Drawer Dashboard, Live Alert Dispatcher & Behemoth E9 Drop Verification ([#11](./tasks/Milestone11.0.md)) |
 | [Milestone 10.0](./tasks/Milestone10.0.md) | 2026-11-19 | `10.0.0.5` | 6 / 6 | Multi-Week AMC Schedule Sync (Nov 19 – Dec 26, 1,560 showtimes), Multi-Week Calendar Navigation, Live AMC Seat Hydration & GitHub Actions 24/7 Rolling Sync ([#10](./tasks/Milestone10.0.md)) |

@@ -165,4 +165,55 @@ describe('Milestone 9.0 Task 4 Verification: SeatAlertModal & Alert Flow', () =>
     // Button updates to active
     expect(armBtn).toHaveTextContent(/Watchlist Active — Cancel Alerts/i);
   });
+
+  it('allows switching to Consecutive Seats Only mode with selectable minimum group size (2+ to 6+)', () => {
+    const handleClose = vi.fn();
+    const handleArmAlerts = vi.fn();
+    const handleConfigChange = vi.fn();
+
+    const mockSeats: SeatData[] = [
+      { row: 'E', number: 8, status: 'OCCUPIED', seat_type: 'Recliner', is_prime: true, drop_probability: 0.4 },
+      { row: 'E', number: 9, status: 'OCCUPIED', seat_type: 'Recliner', is_prime: true, drop_probability: 0.45 },
+      { row: 'E', number: 10, status: 'OCCUPIED', seat_type: 'Recliner', is_prime: true, drop_probability: 0.45 },
+      { row: 'E', number: 11, status: 'OCCUPIED', seat_type: 'Recliner', is_prime: true, drop_probability: 0.4 },
+    ];
+
+    render(
+      <SeatAlertModal
+        seats={mockSeats}
+        showtime={mockShowtime}
+        movie={mockMovie}
+        onClose={handleClose}
+        onArmAlerts={handleArmAlerts}
+        onAlertConfigChange={handleConfigChange}
+      />
+    );
+
+    // Defaults to ANY-SEAT ALERT
+    expect(screen.getByText(/ANY-SEAT ALERT/i)).toBeInTheDocument();
+
+    // Switch to Consecutive Seats Only and pick 3+
+    fireEvent.click(screen.getByTestId('alert-mode-consecutive-group'));
+    expect(screen.getAllByText(/CONSECUTIVE 2\+ ONLY/i).length).toBeGreaterThanOrEqual(1);
+
+    fireEvent.click(screen.getByTestId('min-group-size-3'));
+    expect(screen.getAllByText(/CONSECUTIVE 3\+ ONLY/i).length).toBeGreaterThanOrEqual(1);
+
+    const armBtn = screen.getByTestId('toggle-drop-alert-btn');
+    expect(armBtn).toHaveTextContent(/Set Consecutive 3\+ Alert \(4 Seats\)/i);
+    fireEvent.click(armBtn);
+
+    const saved = getSavedAlerts();
+    expect(saved).toHaveLength(4);
+    expect(saved.every((a) => a.alertMode === 'CONSECUTIVE_GROUP')).toBe(true);
+    expect(saved.every((a) => a.minGroupSize === 3)).toBe(true);
+    expect(saved.every((a) => typeof a.groupId === 'string' && a.groupId.length > 0)).toBe(true);
+    expect(handleArmAlerts).toHaveBeenCalledWith(mockSeats);
+    expect(handleConfigChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        alertMode: 'CONSECUTIVE_GROUP',
+        minGroupSize: 3,
+      })
+    );
+  });
 });

@@ -47,6 +47,10 @@ async def dispatch_ntfy_drop(
     showtime: str,
     theatre_name: str,
     auditorium_name: str,
+    *,
+    alert_mode: str = "ANY_SEAT",
+    min_group_size: Optional[int] = None,
+    parsed_seats: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     """Sends a detailed Singles + Group Highlights push alert to ntfy.sh unless disabled in test environments."""
     if os.getenv("PRIME_SEAT_DISABLE_NTFY") == "1":
@@ -66,9 +70,12 @@ async def dispatch_ntfy_drop(
         details["movie_title"],
         seat_keys,
         seat_keys,
+        parsed_seats=parsed_seats,
         show_date=details["show_date"],
         show_time=details["show_time"],
         location=details["location"],
+        alert_mode=alert_mode,
+        min_group_size=min_group_size,
     )
 
     checkout_url = f"https://www.amctheatres.com/showtimes/{showtime_id}/seats"
