@@ -34,14 +34,14 @@ Each task completion increments the BUILD number (4th digit) by 1:
 
 ## Progress Summary
 
-**Completion:** 3 of 5 tasks complete (60%)
+**Completion:** 4 of 5 tasks complete (80%)
 
 | Task | Priority | Status | Version | Deployed / Verified |
 | :--- | :--- | :--- | :--- | :--- |
 | Task 0: Milestone Initialization | SETUP | ✅ Complete | `12.0.1.0` | 2026-12-11 |
 | Task 1: Alert Schema Contract & Consecutive-Run Matching Engine | HIGH | ✅ Complete | `12.0.1.1` | 2026-12-11 |
 | Task 2: UI Mode Toggle, Group Size Selector & Saved Alerts Badges | HIGH | ✅ Complete | `12.0.1.2` | 2026-12-11 |
-| Task 3: Backend Immediate Check, Poller & Daemon Group Suppression/Rearm | CRITICAL | Pending | `12.0.1.3` | - |
+| Task 3: Backend Immediate Check, Poller & Daemon Group Suppression/Rearm | CRITICAL | ✅ Complete | `12.0.1.3` | 2026-12-11 |
 | Task 4: Automated Verification Suite & Build Check | CRITICAL | Pending | `12.0.1.4` | - |
 
 **Status Legend:**
@@ -191,7 +191,7 @@ Expose a clear manual toggle in the seat alert modal and multi-seat watchlist do
 
 **Estimated Time:** 1.5–2 hours  
 **Actual Time:** [Fill in when complete]  
-**Status:** Pending  
+**Status:** ✅ Complete  
 **Version:** `12.0.1.3`  
 **Dependencies:** Task 1, Task 2  
 
@@ -217,10 +217,10 @@ Enforce `CONSECUTIVE_GROUP` semantics across every backend evaluation path—ini
 4. Update `rearm_occupied_alerts` in `live_redis_daemon.py` so if a seat in a previously `DROPPED` consecutive group is re-booked and the remaining open seats no longer satisfy `>= minGroupSize`, the group alerts cleanly re-arm.
 
 ### Verification Gates & Testing
-- [ ] Isolated single-seat drop in a `CONSECUTIVE_GROUP` (`minGroupSize=2`) stays `ARMED` and sends 0 `ntfy.sh` notifications
-- [ ] Two non-adjacent seats (e.g., `E5` and `E9`, or `E6` and `E7` separated by an aisle gap) stay `ARMED` and send 0 `ntfy.sh` notifications
-- [ ] Opening `E8` when `E9` is already open (or both `E8` + `E9` opening together) satisfies `minGroupSize=2` and dispatches the consecutive group alert
-- [ ] Default `ANY_SEAT` alerts continue firing immediately on single seats and scattered seats
+- [x] Isolated single-seat drop in a `CONSECUTIVE_GROUP` (`minGroupSize=2`) stays `ARMED` and sends 0 `ntfy.sh` notifications
+- [x] Two non-adjacent seats (e.g., `E5` and `E9`, or `E6` and `E7` separated by an aisle gap) stay `ARMED` and send 0 `ntfy.sh` notifications
+- [x] Opening `E8` when `E9` is already open (or both `E8` + `E9` opening together) satisfies `minGroupSize=2` and dispatches the consecutive group alert
+- [x] Default `ANY_SEAT` alerts continue firing immediately on single seats and scattered seats
 
 ### Success Criteria
 - Zero false-positive single-seat notifications for `CONSECUTIVE_GROUP` alerts across API save, cron poll, and Playwright daemon

@@ -1,8 +1,13 @@
 // apps/web/src/app/api/alerts/route.ts
 import { NextRequest, NextResponse } from 'next/server';
 import { proxyJsonToFastApi } from '@/lib/fastapi';
-import { buildNtfyAlertPayload } from '@/lib/ntfy';
+import {
+  buildNtfyAlertPayload,
+  findConsecutiveSeatGroups,
+  LayoutSeatHint,
+} from '@/lib/ntfy';
 import { getShowtimes } from '@/data/showtimes';
+import { getAuditoriumLayout } from '@/data/auditoriums';
 import {
   getRedisClient,
   redisGet,
@@ -147,6 +152,18 @@ export async function POST(req: NextRequest) {
     const userAlertsMap = new Map<string, string[]>();
     const newlyDropped: AlertRecord[] = [];
 
+    // Pre-build candidate records and live availability flags so CONSECUTIVE_GROUP
+    // alerts can be evaluated collectively before marking DROPPED or dispatching ntfy.
+    interface CandidateEntry {
+      record: AlertRecord;
+      wasAlreadyDropped: boolean;
+      liveOpen: boolean;
+      layoutSeats?: LayoutSeatHint[];
+    }
+
+    const candidates: CandidateEntry[] = [];
+    const consecutiveGroups = new Map<string, CandidateEntry[]>();
+
     for (const item of validItems) {
       const seatKey = `${item.row}${item.seatNumber}`;
       const alertId = item.id || `alert_${item.userId}_${item.showtimeId}_${seatKey}`;
@@ -154,17 +171,6 @@ export async function POST(req: NextRequest) {
       let status: 'ARMED' | 'DROPPED' | 'EXPIRED' = item.status || 'ARMED';
       let triggeredAt: string | undefined = item.triggeredAt;
       const wasAlreadyDropped = item.status === 'DROPPED';
-
-      const liveData = liveDataMap.get(item.showtimeId);
-      if (liveData && !wasAlreadyDropped) {
-        const occKeys: string[] = liveData.occupiedSeatKeys || liveData.occupiedKeys || [];
-        const isOccupied =
-          occKeys.includes(seatKey) || occKeys.includes(`${item.row}-${item.seatNumber}`);
-        if (!isOccupied && (liveData.totalSeats || 0) > 0) {
-          status = 'DROPPED';
-          triggeredAt = new Date().toISOString();
-        }
-      }
 
       const alertMode: AlertMode =
         item.alertMode === 'CONSECUTIVE_GROUP' ? 'CONSECUTIVE_GROUP' : 'ANY_SEAT';
@@ -174,6 +180,27 @@ export async function POST(req: NextRequest) {
           : item.minGroupSize;
 
       const stFallback = getShowtimes().find((s) => s.id === item.showtimeId);
+      const liveData = liveDataMap.get(item.showtimeId);
+      let liveOpen = false;
+      if (liveData && !wasAlreadyDropped) {
+        const occKeys: string[] = liveData.occupiedSeatKeys || liveData.occupiedKeys || [];
+        const isOccupied =
+          occKeys.includes(seatKey) || occKeys.includes(`${item.row}-${item.seatNumber}`);
+        if (!isOccupied && (liveData.totalSeats || 0) > 0) {
+          liveOpen = true;
+          if (alertMode === 'ANY_SEAT') {
+            status = 'DROPPED';
+            triggeredAt = new Date().toISOString();
+          }
+        }
+      }
+
+      const layoutSeats: LayoutSeatHint[] | undefined = Array.isArray(liveData?.seats) && liveData.seats.length > 0
+        ? liveData.seats
+        : stFallback?.auditoriumId
+          ? getAuditoriumLayout(stFallback.auditoriumId).seats
+          : undefined;
+
       const record: AlertRecord = {
         id: alertId,
         userId: item.userId,
@@ -198,27 +225,69 @@ export async function POST(req: NextRequest) {
         triggeredAt,
       };
 
-      saved.push(record);
-      const userIds = userAlertsMap.get(item.userId) || [];
-      userIds.push(alertId);
-      userAlertsMap.set(item.userId, userIds);
+      const entry: CandidateEntry = { record, wasAlreadyDropped, liveOpen, layoutSeats };
+      candidates.push(entry);
 
-      pipelineCmds.push(['SET', `prime-seat:alert:${alertId}`, JSON.stringify(record)]);
-      if (status === 'ARMED') {
+      if (alertMode === 'CONSECUTIVE_GROUP' && !wasAlreadyDropped) {
+        const grpKey = `${record.userId}::${record.showtimeId}::${record.groupId || 'default'}`;
+        const list = consecutiveGroups.get(grpKey) || [];
+        list.push(entry);
+        consecutiveGroups.set(grpKey, list);
+      }
+    }
+
+    // Evaluate CONSECUTIVE_GROUP batches against minGroupSize and physical layout
+    for (const entries of consecutiveGroups.values()) {
+      const openEntries = entries.filter((e) => e.liveOpen);
+      if (openEntries.length === 0) continue;
+      const minSize = Math.max(2, ...entries.map((e) => e.record.minGroupSize || 2));
+      const layoutSeats = entries.find((e) => e.layoutSeats)?.layoutSeats;
+      const runs = findConsecutiveSeatGroups(
+        openEntries.map((e) => e.record.seatKey),
+        minSize,
+        layoutSeats
+      );
+      if (runs.length > 0) {
+        const matchedKeys = new Set(runs.flat());
+        const nowIso = new Date().toISOString();
+        for (const e of openEntries) {
+          if (matchedKeys.has(e.record.seatKey)) {
+            e.record.status = 'DROPPED';
+            e.record.triggeredAt = nowIso;
+          }
+        }
+      }
+    }
+
+    for (const { record, wasAlreadyDropped } of candidates) {
+      saved.push(record);
+      const userIds = userAlertsMap.get(record.userId) || [];
+      userIds.push(record.id);
+      userAlertsMap.set(record.userId, userIds);
+
+      pipelineCmds.push(['SET', `prime-seat:alert:${record.id}`, JSON.stringify(record)]);
+      if (record.status === 'ARMED') {
         pipelineCmds.push([
           'SET',
-          `prime-seat:watchers:${item.showtimeId}:${seatKey}`,
-          JSON.stringify([alertId]),
+          `prime-seat:watchers:${record.showtimeId}:${record.seatKey}`,
+          JSON.stringify([record.id]),
         ]);
         pipelineCmds.push([
           'HSET',
-          `prime-seat:watchers:${item.showtimeId}`,
-          seatKey,
-          JSON.stringify({ alertId, topic: record.topic, userId: record.userId }),
+          `prime-seat:watchers:${record.showtimeId}`,
+          record.seatKey,
+          JSON.stringify({
+            alertId: record.id,
+            topic: record.topic,
+            userId: record.userId,
+            alertMode: record.alertMode || 'ANY_SEAT',
+            ...(record.minGroupSize !== undefined ? { minGroupSize: record.minGroupSize } : {}),
+            ...(record.groupId ? { groupId: record.groupId } : {}),
+          }),
         ]);
       }
 
-      if (status === 'DROPPED' && !wasAlreadyDropped) {
+      if (record.status === 'DROPPED' && !wasAlreadyDropped) {
         newlyDropped.push(record);
       }
     }
@@ -254,7 +323,14 @@ export async function POST(req: NextRequest) {
             await redisHSet(
               `prime-seat:watchers:${record.showtimeId}`,
               record.seatKey,
-              JSON.stringify({ alertId: record.id, topic: record.topic, userId: record.userId })
+              JSON.stringify({
+                alertId: record.id,
+                topic: record.topic,
+                userId: record.userId,
+                alertMode: record.alertMode || 'ANY_SEAT',
+                ...(record.minGroupSize !== undefined ? { minGroupSize: record.minGroupSize } : {}),
+                ...(record.groupId ? { groupId: record.groupId } : {}),
+              })
             );
           }
         })
@@ -264,7 +340,9 @@ export async function POST(req: NextRequest) {
     // Dispatch instant consolidated notifications for any seats already open
     const groupedDrops = new Map<string, AlertRecord[]>();
     for (const record of newlyDropped) {
-      const bucket = `${record.topic}::${record.showtimeId}`;
+      const mode = record.alertMode || 'ANY_SEAT';
+      const minSize = record.minGroupSize || 2;
+      const bucket = `${record.topic}::${record.showtimeId}::${mode}::${minSize}`;
       const arr = groupedDrops.get(bucket) || [];
       arr.push(record);
       groupedDrops.set(bucket, arr);
@@ -272,6 +350,14 @@ export async function POST(req: NextRequest) {
 
     for (const records of groupedDrops.values()) {
       const first = records[0];
+      const liveData = liveDataMap.get(first.showtimeId);
+      const stFallback = getShowtimes().find((s) => s.id === first.showtimeId);
+      const layoutSeats: LayoutSeatHint[] | undefined =
+        Array.isArray(liveData?.seats) && liveData.seats.length > 0
+          ? liveData.seats
+          : stFallback?.auditoriumId
+            ? getAuditoriumLayout(stFallback.auditoriumId).seats
+            : undefined;
       const payload = buildNtfyAlertPayload({
         topic: first.topic,
         showtimeId: first.showtimeId,
@@ -281,6 +367,9 @@ export async function POST(req: NextRequest) {
         theatreName: first.theatreName,
         auditoriumName: first.auditoriumName,
         seatKeys: records.map((r) => r.seatKey),
+        alertMode: first.alertMode,
+        minGroupSize: first.minGroupSize,
+        layoutSeats,
       });
       try {
         fetch('https://ntfy.sh', {

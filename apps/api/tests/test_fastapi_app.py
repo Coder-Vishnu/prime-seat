@@ -397,3 +397,86 @@ def test_consecutive_group_alert_schema_validation(client: TestClient):
     assert alerts[0]["groupId"] == "grp_e9_e10"
     assert alerts[1]["minGroupSize"] == 3
 
+
+def test_consecutive_group_immediate_check_suppresses_isolated_single_seat(
+    client: TestClient, fake_redis: InMemoryRedis
+):
+    # Live snapshot: E8 is open, E9 is occupied
+    fake_redis.set(
+        "prime-seat:seats:145280219",
+        json.dumps({"totalSeats": 262, "occupiedSeatKeys": ["E9"]}),
+    )
+
+    # CONSECUTIVE_GROUP with min=2 keeps both E8 & E9 ARMED when only E8 is open
+    res_single = client.post(
+        "/api/v1/alerts",
+        json=[
+            {
+                "userId": "usr_cg",
+                "showtimeId": "145280219",
+                "row": "E",
+                "seatNumber": 8,
+                "alertMode": "CONSECUTIVE_GROUP",
+                "minGroupSize": 2,
+                "groupId": "grp_cg",
+            },
+            {
+                "userId": "usr_cg",
+                "showtimeId": "145280219",
+                "row": "E",
+                "seatNumber": 9,
+                "alertMode": "CONSECUTIVE_GROUP",
+                "minGroupSize": 2,
+                "groupId": "grp_cg",
+            },
+        ],
+    )
+    assert res_single.status_code == 200
+    assert all(a["status"] == "ARMED" for a in res_single.json()["alerts"])
+
+    # Default ANY_SEAT still marks open E8 DROPPED immediately
+    res_any = client.post(
+        "/api/v1/alerts",
+        json={
+            "userId": "usr_any",
+            "showtimeId": "145280219",
+            "row": "E",
+            "seatNumber": 8,
+            "alertMode": "ANY_SEAT",
+        },
+    )
+    assert res_any.status_code == 200
+    assert res_any.json()["alerts"][0]["status"] == "DROPPED"
+
+    # Once E9 is also open, CONSECUTIVE_GROUP marks E8 & E9 DROPPED
+    fake_redis.set(
+        "prime-seat:seats:145280219",
+        json.dumps({"totalSeats": 262, "occupiedSeatKeys": ["E10"]}),
+    )
+    res_pair = client.post(
+        "/api/v1/alerts",
+        json=[
+            {
+                "userId": "usr_cg_pair",
+                "showtimeId": "145280219",
+                "row": "E",
+                "seatNumber": 8,
+                "alertMode": "CONSECUTIVE_GROUP",
+                "minGroupSize": 2,
+                "groupId": "grp_cg_pair",
+            },
+            {
+                "userId": "usr_cg_pair",
+                "showtimeId": "145280219",
+                "row": "E",
+                "seatNumber": 9,
+                "alertMode": "CONSECUTIVE_GROUP",
+                "minGroupSize": 2,
+                "groupId": "grp_cg_pair",
+            },
+        ],
+    )
+    assert res_pair.status_code == 200
+    assert all(a["status"] == "DROPPED" for a in res_pair.json()["alerts"])
+
+
