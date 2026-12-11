@@ -7390,9 +7390,9 @@
     "auditoriumName": "Auditorium 11 (Dolby Cinema at AMC Tysons Corner 16)",
     "screenFormat": "DOLBY_CINEMA",
     "totalSeats": 262,
-    "occupiedSeats": 227,
-    "availableSeats": 35,
-    "capturedAt": "2026-12-05T03:05:19.477262+00:00",
+    "occupiedSeats": 232,
+    "availableSeats": 30,
+    "capturedAt": "2026-12-11T14:42:30.190221+00:00",
     "availableSeatKeys": [
       "A26",
       "A25",
@@ -7405,9 +7405,7 @@
       "A18",
       "A17",
       "A16",
-      "A15",
       "A14",
-      "A12",
       "A11",
       "A10",
       "A9",
@@ -7419,9 +7417,6 @@
       "A3",
       "A2",
       "A1",
-      "B9",
-      "B6",
-      "B4",
       "B3",
       "D9",
       "D8",
@@ -7431,7 +7426,9 @@
       "K12"
     ],
     "occupiedSeatKeys": [
+      "A15",
       "A13",
+      "A12",
       "B26",
       "B25",
       "B24",
@@ -7449,9 +7446,12 @@
       "B12",
       "B11",
       "B10",
+      "B9",
       "B8",
       "B7",
+      "B6",
       "B5",
+      "B4",
       "B2",
       "B1",
       "C26",
@@ -7784,7 +7784,7 @@
       {
         "row": "A",
         "number": 15,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 23358,
@@ -7817,7 +7817,7 @@
       {
         "row": "A",
         "number": 12,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 29190,
@@ -8136,7 +8136,7 @@
       {
         "row": "B",
         "number": 9,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 85566,
@@ -8169,7 +8169,7 @@
       {
         "row": "B",
         "number": 6,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 91398,
@@ -8191,7 +8191,7 @@
       {
         "row": "B",
         "number": 4,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
         "y": 95286,
@@ -42994,12 +42994,18 @@
     "screenFormat": "DOLBY_CINEMA",
     "auditoriumName": "AMC Tysons Corner 16",
     "totalSeats": 350,
-    "occupiedSeats": 247,
-    "availableSeats": 103,
+    "occupiedSeats": 262,
+    "availableSeats": 88,
     "occupiedSeatKeys": [
+      "D15",
+      "D14",
       "D13",
       "D8",
       "D7",
+      "E27",
+      "E26",
+      "E25",
+      "E24",
       "E23",
       "E22",
       "E21",
@@ -43020,6 +43026,8 @@
       "E6",
       "E5",
       "E4",
+      "E3",
+      "E2",
       "F26",
       "F25",
       "F24",
@@ -43096,6 +43104,8 @@
       "H5",
       "H4",
       "H3",
+      "H2",
+      "H1",
       "J27",
       "J26",
       "J25",
@@ -43121,6 +43131,8 @@
       "J5",
       "J4",
       "J3",
+      "J2",
+      "J1",
       "K27",
       "K26",
       "K25",
@@ -43146,6 +43158,8 @@
       "K5",
       "K4",
       "K3",
+      "K2",
+      "K1",
       "L27",
       "L26",
       "L25",
@@ -43173,6 +43187,7 @@
       "L3",
       "L2",
       "L1",
+      "M12",
       "M11",
       "M10",
       "M9",
@@ -43310,8 +43325,6 @@
       "D18",
       "D17",
       "D16",
-      "D15",
-      "D14",
       "D12",
       "D11",
       "D10",
@@ -43322,23 +43335,10 @@
       "D3",
       "D2",
       "D1",
-      "E27",
-      "E26",
-      "E25",
-      "E24",
-      "E3",
-      "E2",
       "E1",
       "F27",
       "F1",
       "G1",
-      "H2",
-      "H1",
-      "J2",
-      "J1",
-      "K2",
-      "K1",
-      "M12",
       "N15",
       "N14",
       "N11",
@@ -43357,9 +43357,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 1974,
+        "y": 1992,
         "grid_row": 0,
-        "grid_col": 18,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -43368,9 +43368,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 3918,
+        "y": 3936,
         "grid_row": 0,
-        "grid_col": 17,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -43379,9 +43379,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 5862,
+        "y": 5880,
         "grid_row": 0,
-        "grid_col": 16,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -43390,9 +43390,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 7806,
+        "y": 7824,
         "grid_row": 0,
-        "grid_col": 15,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -43401,9 +43401,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 9750,
+        "y": 9768,
         "grid_row": 0,
-        "grid_col": 14,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -43412,9 +43412,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 11694,
+        "y": 11712,
         "grid_row": 0,
-        "grid_col": 13,
+        "grid_col": 9,
         "is_prime": false
       },
       {
@@ -43423,9 +43423,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 13638,
+        "y": 13656,
         "grid_row": 0,
-        "grid_col": 12,
+        "grid_col": 10,
         "is_prime": false
       },
       {
@@ -43434,7 +43434,7 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 15582,
+        "y": 15600,
         "grid_row": 0,
         "grid_col": 11,
         "is_prime": false
@@ -43445,9 +43445,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 17526,
+        "y": 17544,
         "grid_row": 0,
-        "grid_col": 10,
+        "grid_col": 12,
         "is_prime": false
       },
       {
@@ -43456,9 +43456,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 19470,
+        "y": 19488,
         "grid_row": 0,
-        "grid_col": 9,
+        "grid_col": 13,
         "is_prime": false
       },
       {
@@ -43467,9 +43467,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 21414,
+        "y": 21432,
         "grid_row": 0,
-        "grid_col": 8,
+        "grid_col": 14,
         "is_prime": false
       },
       {
@@ -43478,9 +43478,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 23358,
+        "y": 23376,
         "grid_row": 0,
-        "grid_col": 7,
+        "grid_col": 15,
         "is_prime": false
       },
       {
@@ -43489,9 +43489,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 25302,
+        "y": 25320,
         "grid_row": 0,
-        "grid_col": 6,
+        "grid_col": 16,
         "is_prime": false
       },
       {
@@ -43500,9 +43500,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 27246,
+        "y": 27264,
         "grid_row": 0,
-        "grid_col": 5,
+        "grid_col": 17,
         "is_prime": false
       },
       {
@@ -43511,9 +43511,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 29190,
+        "y": 29208,
         "grid_row": 0,
-        "grid_col": 4,
+        "grid_col": 18,
         "is_prime": false
       },
       {
@@ -43522,9 +43522,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 31134,
+        "y": 31152,
         "grid_row": 0,
-        "grid_col": 3,
+        "grid_col": 19,
         "is_prime": false
       },
       {
@@ -43533,9 +43533,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 33078,
+        "y": 33096,
         "grid_row": 0,
-        "grid_col": 2,
+        "grid_col": 20,
         "is_prime": false
       },
       {
@@ -43544,9 +43544,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 35022,
+        "y": 35040,
         "grid_row": 0,
-        "grid_col": 1,
+        "grid_col": 21,
         "is_prime": false
       },
       {
@@ -43555,9 +43555,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 36966,
+        "y": 36984,
         "grid_row": 0,
-        "grid_col": 0,
+        "grid_col": 22,
         "is_prime": false
       },
       {
@@ -43566,9 +43566,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 38910,
+        "y": 38928,
         "grid_row": 1,
-        "grid_col": 21,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -43577,405 +43577,405 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 40854,
+        "y": 40872,
+        "grid_row": 1,
+        "grid_col": 3,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 20,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 42816,
+        "grid_row": 1,
+        "grid_col": 4,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 19,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 44760,
+        "grid_row": 1,
+        "grid_col": 5,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 18,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 46704,
+        "grid_row": 1,
+        "grid_col": 6,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 17,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 48648,
+        "grid_row": 1,
+        "grid_col": 7,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 16,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 50592,
+        "grid_row": 1,
+        "grid_col": 8,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 15,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 52536,
+        "grid_row": 1,
+        "grid_col": 9,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 14,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 54480,
+        "grid_row": 1,
+        "grid_col": 10,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 13,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 56424,
+        "grid_row": 1,
+        "grid_col": 11,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 12,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 58368,
+        "grid_row": 1,
+        "grid_col": 12,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 11,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 60312,
+        "grid_row": 1,
+        "grid_col": 13,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 10,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 62256,
+        "grid_row": 1,
+        "grid_col": 14,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 9,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 64200,
+        "grid_row": 1,
+        "grid_col": 15,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 8,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 66144,
+        "grid_row": 1,
+        "grid_col": 16,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 7,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 68088,
+        "grid_row": 1,
+        "grid_col": 17,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 6,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 70032,
+        "grid_row": 1,
+        "grid_col": 18,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 5,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 71976,
+        "grid_row": 1,
+        "grid_col": 19,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 4,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 73920,
         "grid_row": 1,
         "grid_col": 20,
         "is_prime": false
       },
       {
         "row": "B",
-        "number": 20,
+        "number": 3,
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 42798,
+        "y": 75864,
         "grid_row": 1,
-        "grid_col": 19,
+        "grid_col": 21,
         "is_prime": false
       },
       {
         "row": "B",
-        "number": 19,
+        "number": 2,
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 44742,
+        "y": 77808,
         "grid_row": 1,
+        "grid_col": 22,
+        "is_prime": false
+      },
+      {
+        "row": "B",
+        "number": 1,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 79752,
+        "grid_row": 1,
+        "grid_col": 23,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 18,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 81696,
+        "grid_row": 2,
+        "grid_col": 4,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 17,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 83640,
+        "grid_row": 2,
+        "grid_col": 5,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 16,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 85584,
+        "grid_row": 2,
+        "grid_col": 6,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 15,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 87528,
+        "grid_row": 2,
+        "grid_col": 7,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 14,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 89472,
+        "grid_row": 2,
+        "grid_col": 8,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 13,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 91416,
+        "grid_row": 2,
+        "grid_col": 9,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 12,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 93360,
+        "grid_row": 2,
+        "grid_col": 10,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 11,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 95304,
+        "grid_row": 2,
+        "grid_col": 11,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 10,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 97248,
+        "grid_row": 2,
+        "grid_col": 12,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 9,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 99192,
+        "grid_row": 2,
+        "grid_col": 13,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 8,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 101136,
+        "grid_row": 2,
+        "grid_col": 14,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 7,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 103080,
+        "grid_row": 2,
+        "grid_col": 15,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 6,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 105024,
+        "grid_row": 2,
+        "grid_col": 16,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 5,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 106968,
+        "grid_row": 2,
+        "grid_col": 17,
+        "is_prime": false
+      },
+      {
+        "row": "C",
+        "number": 4,
+        "status": "AVAILABLE",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 108912,
+        "grid_row": 2,
         "grid_col": 18,
         "is_prime": false
       },
       {
-        "row": "B",
-        "number": 18,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 46686,
-        "grid_row": 1,
-        "grid_col": 17,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 17,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 48630,
-        "grid_row": 1,
-        "grid_col": 16,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 16,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 50574,
-        "grid_row": 1,
-        "grid_col": 15,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 15,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 52518,
-        "grid_row": 1,
-        "grid_col": 14,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 14,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 54462,
-        "grid_row": 1,
-        "grid_col": 13,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 13,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 56406,
-        "grid_row": 1,
-        "grid_col": 12,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 12,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 58350,
-        "grid_row": 1,
-        "grid_col": 11,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 11,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 60294,
-        "grid_row": 1,
-        "grid_col": 10,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 10,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 62238,
-        "grid_row": 1,
-        "grid_col": 9,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 9,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 64182,
-        "grid_row": 1,
-        "grid_col": 8,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 8,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 66126,
-        "grid_row": 1,
-        "grid_col": 7,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 7,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 68070,
-        "grid_row": 1,
-        "grid_col": 6,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 6,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 70014,
-        "grid_row": 1,
-        "grid_col": 5,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 5,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 71958,
-        "grid_row": 1,
-        "grid_col": 4,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 4,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 73902,
-        "grid_row": 1,
-        "grid_col": 3,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 3,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 75846,
-        "grid_row": 1,
-        "grid_col": 2,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 2,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 77790,
-        "grid_row": 1,
-        "grid_col": 1,
-        "is_prime": false
-      },
-      {
-        "row": "B",
-        "number": 1,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 79734,
-        "grid_row": 1,
-        "grid_col": 0,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 18,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 81678,
-        "grid_row": 2,
-        "grid_col": 17,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 17,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 83622,
-        "grid_row": 2,
-        "grid_col": 16,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 16,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 85566,
-        "grid_row": 2,
-        "grid_col": 15,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 15,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 87510,
-        "grid_row": 2,
-        "grid_col": 14,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 14,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 89454,
-        "grid_row": 2,
-        "grid_col": 13,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 13,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 91398,
-        "grid_row": 2,
-        "grid_col": 12,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 12,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 93342,
-        "grid_row": 2,
-        "grid_col": 11,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 11,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 95286,
-        "grid_row": 2,
-        "grid_col": 10,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 10,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 97230,
-        "grid_row": 2,
-        "grid_col": 9,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 9,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 99174,
-        "grid_row": 2,
-        "grid_col": 8,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 8,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 101118,
-        "grid_row": 2,
-        "grid_col": 7,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 7,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 103062,
-        "grid_row": 2,
-        "grid_col": 6,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 6,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 105006,
-        "grid_row": 2,
-        "grid_col": 5,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 5,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 106950,
-        "grid_row": 2,
-        "grid_col": 4,
-        "is_prime": false
-      },
-      {
-        "row": "C",
-        "number": 4,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 108894,
-        "grid_row": 2,
-        "grid_col": 3,
-        "is_prime": false
-      },
-      {
         "row": "C",
         "number": 3,
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 110838,
+        "y": 110856,
         "grid_row": 2,
-        "grid_col": 2,
+        "grid_col": 19,
         "is_prime": false
       },
       {
@@ -43984,9 +43984,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 112782,
+        "y": 112800,
         "grid_row": 2,
-        "grid_col": 1,
+        "grid_col": 20,
         "is_prime": false
       },
       {
@@ -43995,9 +43995,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 114726,
+        "y": 114744,
         "grid_row": 2,
-        "grid_col": 0,
+        "grid_col": 21,
         "is_prime": false
       },
       {
@@ -44006,9 +44006,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 116670,
+        "y": 116688,
         "grid_row": 3,
-        "grid_col": 19,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -44017,9 +44017,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 118614,
+        "y": 118632,
         "grid_row": 3,
-        "grid_col": 18,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -44028,9 +44028,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 120558,
+        "y": 120576,
         "grid_row": 3,
-        "grid_col": 17,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -44039,9 +44039,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 122502,
+        "y": 122520,
         "grid_row": 3,
-        "grid_col": 16,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -44050,31 +44050,31 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 124446,
+        "y": 124464,
         "grid_row": 3,
-        "grid_col": 15,
+        "grid_col": 7,
         "is_prime": false
       },
       {
         "row": "D",
         "number": 15,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 126390,
+        "y": 126408,
         "grid_row": 3,
-        "grid_col": 14,
+        "grid_col": 8,
         "is_prime": false
       },
       {
         "row": "D",
         "number": 14,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 128334,
+        "y": 128352,
         "grid_row": 3,
-        "grid_col": 13,
+        "grid_col": 9,
         "is_prime": false
       },
       {
@@ -44083,9 +44083,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 130278,
+        "y": 130296,
         "grid_row": 3,
-        "grid_col": 12,
+        "grid_col": 10,
         "is_prime": false
       },
       {
@@ -44094,7 +44094,7 @@
         "status": "AVAILABLE",
         "seat_type": "Wheelchair",
         "x": 12,
-        "y": 132222,
+        "y": 132240,
         "grid_row": 3,
         "grid_col": 11,
         "is_prime": false
@@ -44105,9 +44105,9 @@
         "status": "AVAILABLE",
         "seat_type": "Wheelchair",
         "x": 12,
-        "y": 134166,
+        "y": 134184,
         "grid_row": 3,
-        "grid_col": 10,
+        "grid_col": 12,
         "is_prime": false
       },
       {
@@ -44116,9 +44116,9 @@
         "status": "AVAILABLE",
         "seat_type": "Wheelchair",
         "x": 12,
-        "y": 136110,
+        "y": 136128,
         "grid_row": 3,
-        "grid_col": 9,
+        "grid_col": 13,
         "is_prime": false
       },
       {
@@ -44127,9 +44127,9 @@
         "status": "AVAILABLE",
         "seat_type": "Wheelchair",
         "x": 12,
-        "y": 138054,
+        "y": 138072,
         "grid_row": 3,
-        "grid_col": 8,
+        "grid_col": 14,
         "is_prime": false
       },
       {
@@ -44138,9 +44138,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 139998,
+        "y": 140016,
         "grid_row": 3,
-        "grid_col": 7,
+        "grid_col": 15,
         "is_prime": false
       },
       {
@@ -44149,9 +44149,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 141942,
+        "y": 141960,
         "grid_row": 3,
-        "grid_col": 6,
+        "grid_col": 16,
         "is_prime": false
       },
       {
@@ -44160,9 +44160,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 143886,
+        "y": 143904,
         "grid_row": 3,
-        "grid_col": 5,
+        "grid_col": 17,
         "is_prime": false
       },
       {
@@ -44171,9 +44171,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 145830,
+        "y": 145848,
         "grid_row": 3,
-        "grid_col": 4,
+        "grid_col": 18,
         "is_prime": false
       },
       {
@@ -44182,9 +44182,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 147774,
+        "y": 147792,
         "grid_row": 3,
-        "grid_col": 3,
+        "grid_col": 19,
         "is_prime": false
       },
       {
@@ -44193,9 +44193,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 149718,
+        "y": 149736,
         "grid_row": 3,
-        "grid_col": 2,
+        "grid_col": 20,
         "is_prime": false
       },
       {
@@ -44204,9 +44204,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 151662,
+        "y": 151680,
         "grid_row": 3,
-        "grid_col": 1,
+        "grid_col": 21,
         "is_prime": false
       },
       {
@@ -44215,306 +44215,306 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 153606,
+        "y": 153624,
         "grid_row": 3,
-        "grid_col": 0,
+        "grid_col": 22,
         "is_prime": false
       },
       {
         "row": "E",
         "number": 27,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 155550,
+        "y": 155568,
         "grid_row": 4,
-        "grid_col": 26,
+        "grid_col": 0,
         "is_prime": false
       },
       {
         "row": "E",
         "number": 26,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 157494,
+        "y": 157512,
+        "grid_row": 4,
+        "grid_col": 1,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 25,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 159456,
+        "grid_row": 4,
+        "grid_col": 2,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 24,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 161400,
+        "grid_row": 4,
+        "grid_col": 3,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 23,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 163344,
+        "grid_row": 4,
+        "grid_col": 4,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 22,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 165288,
+        "grid_row": 4,
+        "grid_col": 5,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 21,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 167232,
+        "grid_row": 4,
+        "grid_col": 6,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 20,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 169176,
+        "grid_row": 4,
+        "grid_col": 7,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 19,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 171120,
+        "grid_row": 4,
+        "grid_col": 8,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 18,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 173064,
+        "grid_row": 4,
+        "grid_col": 9,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 17,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 175008,
+        "grid_row": 4,
+        "grid_col": 10,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 16,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 176952,
+        "grid_row": 4,
+        "grid_col": 11,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 15,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 178896,
+        "grid_row": 4,
+        "grid_col": 12,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 14,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 180840,
+        "grid_row": 4,
+        "grid_col": 13,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 13,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 182784,
+        "grid_row": 4,
+        "grid_col": 14,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 12,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 184728,
+        "grid_row": 4,
+        "grid_col": 15,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 11,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 186672,
+        "grid_row": 4,
+        "grid_col": 16,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 10,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 188616,
+        "grid_row": 4,
+        "grid_col": 17,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 9,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 190560,
+        "grid_row": 4,
+        "grid_col": 18,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 8,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 192504,
+        "grid_row": 4,
+        "grid_col": 19,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 7,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 194448,
+        "grid_row": 4,
+        "grid_col": 20,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 6,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 196392,
+        "grid_row": 4,
+        "grid_col": 21,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 5,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 198336,
+        "grid_row": 4,
+        "grid_col": 22,
+        "is_prime": true
+      },
+      {
+        "row": "E",
+        "number": 4,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 200280,
+        "grid_row": 4,
+        "grid_col": 23,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 3,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 202224,
+        "grid_row": 4,
+        "grid_col": 24,
+        "is_prime": false
+      },
+      {
+        "row": "E",
+        "number": 2,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 204168,
         "grid_row": 4,
         "grid_col": 25,
         "is_prime": false
       },
       {
         "row": "E",
-        "number": 25,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 159438,
-        "grid_row": 4,
-        "grid_col": 24,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 24,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 161382,
-        "grid_row": 4,
-        "grid_col": 23,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 23,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 163326,
-        "grid_row": 4,
-        "grid_col": 22,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 22,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 165270,
-        "grid_row": 4,
-        "grid_col": 21,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 21,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 167214,
-        "grid_row": 4,
-        "grid_col": 20,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 20,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 169158,
-        "grid_row": 4,
-        "grid_col": 19,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 19,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 171102,
-        "grid_row": 4,
-        "grid_col": 18,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 18,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 173046,
-        "grid_row": 4,
-        "grid_col": 17,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 17,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 174990,
-        "grid_row": 4,
-        "grid_col": 16,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 16,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 176934,
-        "grid_row": 4,
-        "grid_col": 15,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 15,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 178878,
-        "grid_row": 4,
-        "grid_col": 14,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 14,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 180822,
-        "grid_row": 4,
-        "grid_col": 13,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 13,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 182766,
-        "grid_row": 4,
-        "grid_col": 12,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 12,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 184710,
-        "grid_row": 4,
-        "grid_col": 11,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 11,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 186654,
-        "grid_row": 4,
-        "grid_col": 10,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 10,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 188598,
-        "grid_row": 4,
-        "grid_col": 9,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 9,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 190542,
-        "grid_row": 4,
-        "grid_col": 8,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 8,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 192486,
-        "grid_row": 4,
-        "grid_col": 7,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 7,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 194430,
-        "grid_row": 4,
-        "grid_col": 6,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 6,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 196374,
-        "grid_row": 4,
-        "grid_col": 5,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 5,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 198318,
-        "grid_row": 4,
-        "grid_col": 4,
-        "is_prime": true
-      },
-      {
-        "row": "E",
-        "number": 4,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 200262,
-        "grid_row": 4,
-        "grid_col": 3,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 3,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 202206,
-        "grid_row": 4,
-        "grid_col": 2,
-        "is_prime": false
-      },
-      {
-        "row": "E",
-        "number": 2,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 204150,
-        "grid_row": 4,
-        "grid_col": 1,
-        "is_prime": false
-      },
-      {
-        "row": "E",
         "number": 1,
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 206094,
+        "y": 206112,
         "grid_row": 4,
-        "grid_col": 0,
+        "grid_col": 26,
         "is_prime": false
       },
       {
@@ -44523,9 +44523,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 208038,
+        "y": 208056,
         "grid_row": 5,
-        "grid_col": 26,
+        "grid_col": 0,
         "is_prime": false
       },
       {
@@ -44534,9 +44534,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 209982,
+        "y": 210000,
         "grid_row": 5,
-        "grid_col": 25,
+        "grid_col": 1,
         "is_prime": false
       },
       {
@@ -44545,9 +44545,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 211926,
+        "y": 211944,
         "grid_row": 5,
-        "grid_col": 24,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -44556,9 +44556,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 213870,
+        "y": 213888,
         "grid_row": 5,
-        "grid_col": 23,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -44567,9 +44567,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 215814,
+        "y": 215832,
         "grid_row": 5,
-        "grid_col": 22,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -44578,9 +44578,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 217758,
+        "y": 217776,
         "grid_row": 5,
-        "grid_col": 21,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -44589,9 +44589,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 219702,
+        "y": 219720,
         "grid_row": 5,
-        "grid_col": 20,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -44600,9 +44600,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 221646,
+        "y": 221664,
         "grid_row": 5,
-        "grid_col": 19,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -44611,9 +44611,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 223590,
+        "y": 223608,
         "grid_row": 5,
-        "grid_col": 18,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -44622,9 +44622,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 225534,
+        "y": 225552,
         "grid_row": 5,
-        "grid_col": 17,
+        "grid_col": 9,
         "is_prime": true
       },
       {
@@ -44633,9 +44633,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 227478,
+        "y": 227496,
         "grid_row": 5,
-        "grid_col": 16,
+        "grid_col": 10,
         "is_prime": true
       },
       {
@@ -44644,9 +44644,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 229422,
+        "y": 229440,
         "grid_row": 5,
-        "grid_col": 15,
+        "grid_col": 11,
         "is_prime": true
       },
       {
@@ -44655,9 +44655,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 231366,
+        "y": 231384,
         "grid_row": 5,
-        "grid_col": 14,
+        "grid_col": 12,
         "is_prime": true
       },
       {
@@ -44666,7 +44666,7 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 233310,
+        "y": 233328,
         "grid_row": 5,
         "grid_col": 13,
         "is_prime": true
@@ -44677,9 +44677,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 235254,
+        "y": 235272,
         "grid_row": 5,
-        "grid_col": 12,
+        "grid_col": 14,
         "is_prime": true
       },
       {
@@ -44688,9 +44688,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 237198,
+        "y": 237216,
         "grid_row": 5,
-        "grid_col": 11,
+        "grid_col": 15,
         "is_prime": true
       },
       {
@@ -44699,9 +44699,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 239142,
+        "y": 239160,
         "grid_row": 5,
-        "grid_col": 10,
+        "grid_col": 16,
         "is_prime": true
       },
       {
@@ -44710,9 +44710,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 241086,
+        "y": 241104,
         "grid_row": 5,
-        "grid_col": 9,
+        "grid_col": 17,
         "is_prime": true
       },
       {
@@ -44721,9 +44721,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 243030,
+        "y": 243048,
         "grid_row": 5,
-        "grid_col": 8,
+        "grid_col": 18,
         "is_prime": true
       },
       {
@@ -44732,9 +44732,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 244974,
+        "y": 244992,
         "grid_row": 5,
-        "grid_col": 7,
+        "grid_col": 19,
         "is_prime": true
       },
       {
@@ -44743,9 +44743,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 246918,
+        "y": 246936,
         "grid_row": 5,
-        "grid_col": 6,
+        "grid_col": 20,
         "is_prime": true
       },
       {
@@ -44754,9 +44754,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 248862,
+        "y": 248880,
         "grid_row": 5,
-        "grid_col": 5,
+        "grid_col": 21,
         "is_prime": true
       },
       {
@@ -44765,9 +44765,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 250806,
+        "y": 250824,
         "grid_row": 5,
-        "grid_col": 4,
+        "grid_col": 22,
         "is_prime": true
       },
       {
@@ -44776,9 +44776,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 252750,
+        "y": 252768,
         "grid_row": 5,
-        "grid_col": 3,
+        "grid_col": 23,
         "is_prime": false
       },
       {
@@ -44787,9 +44787,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 254694,
+        "y": 254712,
         "grid_row": 5,
-        "grid_col": 2,
+        "grid_col": 24,
         "is_prime": false
       },
       {
@@ -44798,9 +44798,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 256638,
+        "y": 256656,
         "grid_row": 5,
-        "grid_col": 1,
+        "grid_col": 25,
         "is_prime": false
       },
       {
@@ -44809,9 +44809,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 258582,
+        "y": 258600,
         "grid_row": 5,
-        "grid_col": 0,
+        "grid_col": 26,
         "is_prime": false
       },
       {
@@ -44820,9 +44820,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 260526,
+        "y": 260544,
         "grid_row": 6,
-        "grid_col": 26,
+        "grid_col": 0,
         "is_prime": false
       },
       {
@@ -44831,9 +44831,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 262470,
+        "y": 262488,
         "grid_row": 6,
-        "grid_col": 25,
+        "grid_col": 1,
         "is_prime": false
       },
       {
@@ -44842,9 +44842,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 264414,
+        "y": 264432,
         "grid_row": 6,
-        "grid_col": 24,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -44853,9 +44853,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 266358,
+        "y": 266376,
         "grid_row": 6,
-        "grid_col": 23,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -44864,9 +44864,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 268302,
+        "y": 268320,
         "grid_row": 6,
-        "grid_col": 22,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -44875,9 +44875,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 270246,
+        "y": 270264,
         "grid_row": 6,
-        "grid_col": 21,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -44886,9 +44886,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 272190,
+        "y": 272208,
         "grid_row": 6,
-        "grid_col": 20,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -44897,9 +44897,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 274134,
+        "y": 274152,
         "grid_row": 6,
-        "grid_col": 19,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -44908,9 +44908,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 276078,
+        "y": 276096,
         "grid_row": 6,
-        "grid_col": 18,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -44919,9 +44919,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 278022,
+        "y": 278040,
         "grid_row": 6,
-        "grid_col": 17,
+        "grid_col": 9,
         "is_prime": true
       },
       {
@@ -44930,9 +44930,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 279966,
+        "y": 279984,
         "grid_row": 6,
-        "grid_col": 16,
+        "grid_col": 10,
         "is_prime": true
       },
       {
@@ -44941,9 +44941,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 281910,
+        "y": 281928,
         "grid_row": 6,
-        "grid_col": 15,
+        "grid_col": 11,
         "is_prime": true
       },
       {
@@ -44952,9 +44952,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 283854,
+        "y": 283872,
         "grid_row": 6,
-        "grid_col": 14,
+        "grid_col": 12,
         "is_prime": true
       },
       {
@@ -44963,7 +44963,7 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 285798,
+        "y": 285816,
         "grid_row": 6,
         "grid_col": 13,
         "is_prime": true
@@ -44974,9 +44974,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 287742,
+        "y": 287760,
         "grid_row": 6,
-        "grid_col": 12,
+        "grid_col": 14,
         "is_prime": true
       },
       {
@@ -44985,9 +44985,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 289686,
+        "y": 289704,
         "grid_row": 6,
-        "grid_col": 11,
+        "grid_col": 15,
         "is_prime": true
       },
       {
@@ -44996,9 +44996,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 291630,
+        "y": 291648,
         "grid_row": 6,
-        "grid_col": 10,
+        "grid_col": 16,
         "is_prime": true
       },
       {
@@ -45007,9 +45007,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 293574,
+        "y": 293592,
         "grid_row": 6,
-        "grid_col": 9,
+        "grid_col": 17,
         "is_prime": true
       },
       {
@@ -45018,9 +45018,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 295518,
+        "y": 295536,
         "grid_row": 6,
-        "grid_col": 8,
+        "grid_col": 18,
         "is_prime": true
       },
       {
@@ -45029,9 +45029,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 297462,
+        "y": 297480,
         "grid_row": 6,
-        "grid_col": 7,
+        "grid_col": 19,
         "is_prime": true
       },
       {
@@ -45040,9 +45040,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 299406,
+        "y": 299424,
         "grid_row": 6,
-        "grid_col": 6,
+        "grid_col": 20,
         "is_prime": true
       },
       {
@@ -45051,9 +45051,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 301350,
+        "y": 301368,
         "grid_row": 6,
-        "grid_col": 5,
+        "grid_col": 21,
         "is_prime": true
       },
       {
@@ -45062,9 +45062,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 303294,
+        "y": 303312,
         "grid_row": 6,
-        "grid_col": 4,
+        "grid_col": 22,
         "is_prime": true
       },
       {
@@ -45073,9 +45073,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 305238,
+        "y": 305256,
         "grid_row": 6,
-        "grid_col": 3,
+        "grid_col": 23,
         "is_prime": false
       },
       {
@@ -45084,9 +45084,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 307182,
+        "y": 307200,
         "grid_row": 6,
-        "grid_col": 2,
+        "grid_col": 24,
         "is_prime": false
       },
       {
@@ -45095,9 +45095,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 309126,
+        "y": 309144,
         "grid_row": 6,
-        "grid_col": 1,
+        "grid_col": 25,
         "is_prime": false
       },
       {
@@ -45106,9 +45106,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 311070,
+        "y": 311088,
         "grid_row": 6,
-        "grid_col": 0,
+        "grid_col": 26,
         "is_prime": false
       },
       {
@@ -45117,9 +45117,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 313014,
+        "y": 313032,
         "grid_row": 7,
-        "grid_col": 26,
+        "grid_col": 0,
         "is_prime": false
       },
       {
@@ -45128,9 +45128,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 314958,
+        "y": 314976,
         "grid_row": 7,
-        "grid_col": 25,
+        "grid_col": 1,
         "is_prime": false
       },
       {
@@ -45139,9 +45139,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 316902,
+        "y": 316920,
         "grid_row": 7,
-        "grid_col": 24,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -45150,9 +45150,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 318846,
+        "y": 318864,
         "grid_row": 7,
-        "grid_col": 23,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -45161,9 +45161,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 320790,
+        "y": 320808,
         "grid_row": 7,
-        "grid_col": 22,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -45172,9 +45172,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 322734,
+        "y": 322752,
         "grid_row": 7,
-        "grid_col": 21,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -45183,9 +45183,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 324678,
+        "y": 324696,
         "grid_row": 7,
-        "grid_col": 20,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -45194,9 +45194,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 326622,
+        "y": 326640,
         "grid_row": 7,
-        "grid_col": 19,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -45205,9 +45205,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 328566,
+        "y": 328584,
         "grid_row": 7,
-        "grid_col": 18,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -45216,9 +45216,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 330510,
+        "y": 330528,
         "grid_row": 7,
-        "grid_col": 17,
+        "grid_col": 9,
         "is_prime": true
       },
       {
@@ -45227,9 +45227,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 332454,
+        "y": 332472,
         "grid_row": 7,
-        "grid_col": 16,
+        "grid_col": 10,
         "is_prime": true
       },
       {
@@ -45238,9 +45238,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 334398,
+        "y": 334416,
         "grid_row": 7,
-        "grid_col": 15,
+        "grid_col": 11,
         "is_prime": true
       },
       {
@@ -45249,9 +45249,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 336342,
+        "y": 336360,
         "grid_row": 7,
-        "grid_col": 14,
+        "grid_col": 12,
         "is_prime": true
       },
       {
@@ -45260,7 +45260,7 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 338286,
+        "y": 338304,
         "grid_row": 7,
         "grid_col": 13,
         "is_prime": true
@@ -45271,9 +45271,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 340230,
+        "y": 340248,
         "grid_row": 7,
-        "grid_col": 12,
+        "grid_col": 14,
         "is_prime": true
       },
       {
@@ -45282,9 +45282,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 342174,
+        "y": 342192,
         "grid_row": 7,
-        "grid_col": 11,
+        "grid_col": 15,
         "is_prime": true
       },
       {
@@ -45293,9 +45293,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 344118,
+        "y": 344136,
         "grid_row": 7,
-        "grid_col": 10,
+        "grid_col": 16,
         "is_prime": true
       },
       {
@@ -45304,9 +45304,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 346062,
+        "y": 346080,
         "grid_row": 7,
-        "grid_col": 9,
+        "grid_col": 17,
         "is_prime": true
       },
       {
@@ -45315,9 +45315,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 348006,
+        "y": 348024,
         "grid_row": 7,
-        "grid_col": 8,
+        "grid_col": 18,
         "is_prime": true
       },
       {
@@ -45326,9 +45326,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 349950,
+        "y": 349968,
         "grid_row": 7,
-        "grid_col": 7,
+        "grid_col": 19,
         "is_prime": true
       },
       {
@@ -45337,9 +45337,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 351894,
+        "y": 351912,
         "grid_row": 7,
-        "grid_col": 6,
+        "grid_col": 20,
         "is_prime": true
       },
       {
@@ -45348,9 +45348,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 353838,
+        "y": 353856,
         "grid_row": 7,
-        "grid_col": 5,
+        "grid_col": 21,
         "is_prime": true
       },
       {
@@ -45359,9 +45359,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 355782,
+        "y": 355800,
         "grid_row": 7,
-        "grid_col": 4,
+        "grid_col": 22,
         "is_prime": true
       },
       {
@@ -45370,9 +45370,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 357726,
+        "y": 357744,
         "grid_row": 7,
-        "grid_col": 3,
+        "grid_col": 23,
         "is_prime": false
       },
       {
@@ -45381,31 +45381,31 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 359670,
+        "y": 359688,
         "grid_row": 7,
-        "grid_col": 2,
+        "grid_col": 24,
         "is_prime": false
       },
       {
         "row": "H",
         "number": 2,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 361614,
+        "y": 361632,
         "grid_row": 7,
-        "grid_col": 1,
+        "grid_col": 25,
         "is_prime": false
       },
       {
         "row": "H",
         "number": 1,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 363558,
+        "y": 363576,
         "grid_row": 7,
-        "grid_col": 0,
+        "grid_col": 26,
         "is_prime": false
       },
       {
@@ -45414,9 +45414,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 365502,
+        "y": 365520,
         "grid_row": 8,
-        "grid_col": 26,
+        "grid_col": 0,
         "is_prime": false
       },
       {
@@ -45425,9 +45425,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 367446,
+        "y": 367464,
         "grid_row": 8,
-        "grid_col": 25,
+        "grid_col": 1,
         "is_prime": false
       },
       {
@@ -45436,9 +45436,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 369390,
+        "y": 369408,
         "grid_row": 8,
-        "grid_col": 24,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -45447,9 +45447,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 371334,
+        "y": 371352,
         "grid_row": 8,
-        "grid_col": 23,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -45458,9 +45458,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 373278,
+        "y": 373296,
         "grid_row": 8,
-        "grid_col": 22,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -45469,9 +45469,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 375222,
+        "y": 375240,
         "grid_row": 8,
-        "grid_col": 21,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -45480,9 +45480,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 377166,
+        "y": 377184,
         "grid_row": 8,
-        "grid_col": 20,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -45491,9 +45491,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 379110,
+        "y": 379128,
         "grid_row": 8,
-        "grid_col": 19,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -45502,9 +45502,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 381054,
+        "y": 381072,
         "grid_row": 8,
-        "grid_col": 18,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -45513,9 +45513,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 382998,
+        "y": 383016,
         "grid_row": 8,
-        "grid_col": 17,
+        "grid_col": 9,
         "is_prime": true
       },
       {
@@ -45524,9 +45524,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 384942,
+        "y": 384960,
         "grid_row": 8,
-        "grid_col": 16,
+        "grid_col": 10,
         "is_prime": true
       },
       {
@@ -45535,9 +45535,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 386886,
+        "y": 386904,
         "grid_row": 8,
-        "grid_col": 15,
+        "grid_col": 11,
         "is_prime": true
       },
       {
@@ -45546,9 +45546,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 388830,
+        "y": 388848,
         "grid_row": 8,
-        "grid_col": 14,
+        "grid_col": 12,
         "is_prime": true
       },
       {
@@ -45557,7 +45557,7 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 390774,
+        "y": 390792,
         "grid_row": 8,
         "grid_col": 13,
         "is_prime": true
@@ -45568,9 +45568,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 392718,
+        "y": 392736,
         "grid_row": 8,
-        "grid_col": 12,
+        "grid_col": 14,
         "is_prime": true
       },
       {
@@ -45579,9 +45579,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 394662,
+        "y": 394680,
         "grid_row": 8,
-        "grid_col": 11,
+        "grid_col": 15,
         "is_prime": true
       },
       {
@@ -45590,9 +45590,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 396606,
+        "y": 396624,
         "grid_row": 8,
-        "grid_col": 10,
+        "grid_col": 16,
         "is_prime": true
       },
       {
@@ -45601,9 +45601,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 398550,
+        "y": 398568,
         "grid_row": 8,
-        "grid_col": 9,
+        "grid_col": 17,
         "is_prime": true
       },
       {
@@ -45612,9 +45612,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 400494,
+        "y": 400512,
         "grid_row": 8,
-        "grid_col": 8,
+        "grid_col": 18,
         "is_prime": true
       },
       {
@@ -45623,9 +45623,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 402438,
+        "y": 402456,
         "grid_row": 8,
-        "grid_col": 7,
+        "grid_col": 19,
         "is_prime": true
       },
       {
@@ -45634,9 +45634,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 404382,
+        "y": 404400,
         "grid_row": 8,
-        "grid_col": 6,
+        "grid_col": 20,
         "is_prime": true
       },
       {
@@ -45645,9 +45645,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 406326,
+        "y": 406344,
         "grid_row": 8,
-        "grid_col": 5,
+        "grid_col": 21,
         "is_prime": true
       },
       {
@@ -45656,9 +45656,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 408270,
+        "y": 408288,
         "grid_row": 8,
-        "grid_col": 4,
+        "grid_col": 22,
         "is_prime": true
       },
       {
@@ -45667,9 +45667,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 410214,
+        "y": 410232,
         "grid_row": 8,
-        "grid_col": 3,
+        "grid_col": 23,
         "is_prime": false
       },
       {
@@ -45678,31 +45678,31 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 412158,
+        "y": 412176,
         "grid_row": 8,
-        "grid_col": 2,
+        "grid_col": 24,
         "is_prime": false
       },
       {
         "row": "J",
         "number": 2,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 414102,
+        "y": 414120,
         "grid_row": 8,
-        "grid_col": 1,
+        "grid_col": 25,
         "is_prime": false
       },
       {
         "row": "J",
         "number": 1,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 416046,
+        "y": 416064,
         "grid_row": 8,
-        "grid_col": 0,
+        "grid_col": 26,
         "is_prime": false
       },
       {
@@ -45711,9 +45711,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 417990,
+        "y": 418008,
         "grid_row": 9,
-        "grid_col": 26,
+        "grid_col": 0,
         "is_prime": false
       },
       {
@@ -45722,9 +45722,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 419934,
+        "y": 419952,
         "grid_row": 9,
-        "grid_col": 25,
+        "grid_col": 1,
         "is_prime": false
       },
       {
@@ -45733,9 +45733,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 421878,
+        "y": 421896,
         "grid_row": 9,
-        "grid_col": 24,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -45744,9 +45744,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 423822,
+        "y": 423840,
         "grid_row": 9,
-        "grid_col": 23,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -45755,9 +45755,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 425766,
+        "y": 425784,
         "grid_row": 9,
-        "grid_col": 22,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -45766,9 +45766,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 427710,
+        "y": 427728,
         "grid_row": 9,
-        "grid_col": 21,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -45777,9 +45777,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 429654,
+        "y": 429672,
         "grid_row": 9,
-        "grid_col": 20,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -45788,9 +45788,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 431598,
+        "y": 431616,
         "grid_row": 9,
-        "grid_col": 19,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -45799,9 +45799,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 433542,
+        "y": 433560,
         "grid_row": 9,
-        "grid_col": 18,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -45810,9 +45810,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 435486,
+        "y": 435504,
         "grid_row": 9,
-        "grid_col": 17,
+        "grid_col": 9,
         "is_prime": true
       },
       {
@@ -45821,9 +45821,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 437430,
+        "y": 437448,
         "grid_row": 9,
-        "grid_col": 16,
+        "grid_col": 10,
         "is_prime": true
       },
       {
@@ -45832,9 +45832,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 439374,
+        "y": 439392,
         "grid_row": 9,
-        "grid_col": 15,
+        "grid_col": 11,
         "is_prime": true
       },
       {
@@ -45843,9 +45843,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 441318,
+        "y": 441336,
         "grid_row": 9,
-        "grid_col": 14,
+        "grid_col": 12,
         "is_prime": true
       },
       {
@@ -45854,7 +45854,7 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 443262,
+        "y": 443280,
         "grid_row": 9,
         "grid_col": 13,
         "is_prime": true
@@ -45865,9 +45865,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 445206,
+        "y": 445224,
         "grid_row": 9,
-        "grid_col": 12,
+        "grid_col": 14,
         "is_prime": true
       },
       {
@@ -45876,9 +45876,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 447150,
+        "y": 447168,
         "grid_row": 9,
-        "grid_col": 11,
+        "grid_col": 15,
         "is_prime": true
       },
       {
@@ -45887,9 +45887,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 449094,
+        "y": 449112,
         "grid_row": 9,
-        "grid_col": 10,
+        "grid_col": 16,
         "is_prime": true
       },
       {
@@ -45898,9 +45898,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 451038,
+        "y": 451056,
         "grid_row": 9,
-        "grid_col": 9,
+        "grid_col": 17,
         "is_prime": true
       },
       {
@@ -45909,9 +45909,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 452982,
+        "y": 453000,
         "grid_row": 9,
-        "grid_col": 8,
+        "grid_col": 18,
         "is_prime": true
       },
       {
@@ -45920,9 +45920,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 454926,
+        "y": 454944,
         "grid_row": 9,
-        "grid_col": 7,
+        "grid_col": 19,
         "is_prime": true
       },
       {
@@ -45931,9 +45931,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 456870,
+        "y": 456888,
         "grid_row": 9,
-        "grid_col": 6,
+        "grid_col": 20,
         "is_prime": true
       },
       {
@@ -45942,9 +45942,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 458814,
+        "y": 458832,
         "grid_row": 9,
-        "grid_col": 5,
+        "grid_col": 21,
         "is_prime": true
       },
       {
@@ -45953,9 +45953,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 460758,
+        "y": 460776,
         "grid_row": 9,
-        "grid_col": 4,
+        "grid_col": 22,
         "is_prime": true
       },
       {
@@ -45964,9 +45964,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 462702,
+        "y": 462720,
         "grid_row": 9,
-        "grid_col": 3,
+        "grid_col": 23,
         "is_prime": false
       },
       {
@@ -45975,31 +45975,31 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 464646,
+        "y": 464664,
         "grid_row": 9,
-        "grid_col": 2,
+        "grid_col": 24,
         "is_prime": false
       },
       {
         "row": "K",
         "number": 2,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 466590,
+        "y": 466608,
         "grid_row": 9,
-        "grid_col": 1,
+        "grid_col": 25,
         "is_prime": false
       },
       {
         "row": "K",
         "number": 1,
-        "status": "AVAILABLE",
+        "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 468534,
+        "y": 468552,
         "grid_row": 9,
-        "grid_col": 0,
+        "grid_col": 26,
         "is_prime": false
       },
       {
@@ -46008,9 +46008,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 470478,
+        "y": 470496,
         "grid_row": 10,
-        "grid_col": 26,
+        "grid_col": 0,
         "is_prime": false
       },
       {
@@ -46019,625 +46019,625 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 472422,
+        "y": 472440,
+        "grid_row": 10,
+        "grid_col": 1,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 25,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 474384,
+        "grid_row": 10,
+        "grid_col": 2,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 24,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 476328,
+        "grid_row": 10,
+        "grid_col": 3,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 23,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 478272,
+        "grid_row": 10,
+        "grid_col": 4,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 22,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 480216,
+        "grid_row": 10,
+        "grid_col": 5,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 21,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 482160,
+        "grid_row": 10,
+        "grid_col": 6,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 20,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 484104,
+        "grid_row": 10,
+        "grid_col": 7,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 19,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 486048,
+        "grid_row": 10,
+        "grid_col": 8,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 18,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 487992,
+        "grid_row": 10,
+        "grid_col": 9,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 17,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 489936,
+        "grid_row": 10,
+        "grid_col": 10,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 16,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 491880,
+        "grid_row": 10,
+        "grid_col": 11,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 15,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 493824,
+        "grid_row": 10,
+        "grid_col": 12,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 14,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 495768,
+        "grid_row": 10,
+        "grid_col": 13,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 13,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 497712,
+        "grid_row": 10,
+        "grid_col": 14,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 12,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 499656,
+        "grid_row": 10,
+        "grid_col": 15,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 11,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 501600,
+        "grid_row": 10,
+        "grid_col": 16,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 10,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 503544,
+        "grid_row": 10,
+        "grid_col": 17,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 9,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 505488,
+        "grid_row": 10,
+        "grid_col": 18,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 8,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 507432,
+        "grid_row": 10,
+        "grid_col": 19,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 7,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 509376,
+        "grid_row": 10,
+        "grid_col": 20,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 6,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 511320,
+        "grid_row": 10,
+        "grid_col": 21,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 5,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 513264,
+        "grid_row": 10,
+        "grid_col": 22,
+        "is_prime": true
+      },
+      {
+        "row": "L",
+        "number": 4,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 515208,
+        "grid_row": 10,
+        "grid_col": 23,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 3,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 517152,
+        "grid_row": 10,
+        "grid_col": 24,
+        "is_prime": false
+      },
+      {
+        "row": "L",
+        "number": 2,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 519096,
         "grid_row": 10,
         "grid_col": 25,
         "is_prime": false
       },
       {
         "row": "L",
-        "number": 25,
+        "number": 1,
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 474366,
+        "y": 521040,
         "grid_row": 10,
-        "grid_col": 24,
+        "grid_col": 26,
         "is_prime": false
       },
       {
-        "row": "L",
-        "number": 24,
+        "row": "M",
+        "number": 12,
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 476310,
-        "grid_row": 10,
-        "grid_col": 23,
+        "y": 522984,
+        "grid_row": 11,
+        "grid_col": 7,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 11,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 524928,
+        "grid_row": 11,
+        "grid_col": 8,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 10,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 526872,
+        "grid_row": 11,
+        "grid_col": 9,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 9,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 528816,
+        "grid_row": 11,
+        "grid_col": 10,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 8,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 530760,
+        "grid_row": 11,
+        "grid_col": 11,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 7,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 532704,
+        "grid_row": 11,
+        "grid_col": 12,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 6,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 534648,
+        "grid_row": 11,
+        "grid_col": 13,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 5,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 536592,
+        "grid_row": 11,
+        "grid_col": 14,
+        "is_prime": true
+      },
+      {
+        "row": "M",
+        "number": 4,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 538536,
+        "grid_row": 11,
+        "grid_col": 15,
         "is_prime": false
       },
       {
-        "row": "L",
-        "number": 23,
+        "row": "M",
+        "number": 3,
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 478254,
-        "grid_row": 10,
-        "grid_col": 22,
+        "y": 540480,
+        "grid_row": 11,
+        "grid_col": 16,
         "is_prime": false
       },
       {
-        "row": "L",
-        "number": 22,
+        "row": "M",
+        "number": 2,
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 480198,
-        "grid_row": 10,
-        "grid_col": 21,
+        "y": 542424,
+        "grid_row": 11,
+        "grid_col": 17,
         "is_prime": false
       },
       {
-        "row": "L",
-        "number": 21,
+        "row": "M",
+        "number": 1,
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 482142,
-        "grid_row": 10,
+        "y": 544368,
+        "grid_row": 11,
+        "grid_col": 18,
+        "is_prime": false
+      },
+      {
+        "row": "N",
+        "number": 20,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 546312,
+        "grid_row": 12,
+        "grid_col": 3,
+        "is_prime": false
+      },
+      {
+        "row": "N",
+        "number": 19,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 548256,
+        "grid_row": 12,
+        "grid_col": 4,
+        "is_prime": false
+      },
+      {
+        "row": "N",
+        "number": 18,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 550200,
+        "grid_row": 12,
+        "grid_col": 5,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 17,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 552144,
+        "grid_row": 12,
+        "grid_col": 6,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 16,
+        "status": "OCCUPIED",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 554088,
+        "grid_row": 12,
+        "grid_col": 7,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 15,
+        "status": "AVAILABLE",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 556032,
+        "grid_row": 12,
+        "grid_col": 8,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 14,
+        "status": "AVAILABLE",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 557976,
+        "grid_row": 12,
+        "grid_col": 9,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 13,
+        "status": "OCCUPIED",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 559920,
+        "grid_row": 12,
+        "grid_col": 10,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 12,
+        "status": "OCCUPIED",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 561864,
+        "grid_row": 12,
+        "grid_col": 11,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 11,
+        "status": "AVAILABLE",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 563808,
+        "grid_row": 12,
+        "grid_col": 12,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 10,
+        "status": "AVAILABLE",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 565752,
+        "grid_row": 12,
+        "grid_col": 13,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 9,
+        "status": "OCCUPIED",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 567696,
+        "grid_row": 12,
+        "grid_col": 14,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 8,
+        "status": "OCCUPIED",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 569640,
+        "grid_row": 12,
+        "grid_col": 15,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 7,
+        "status": "AVAILABLE",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 571584,
+        "grid_row": 12,
+        "grid_col": 16,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 6,
+        "status": "AVAILABLE",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 573528,
+        "grid_row": 12,
+        "grid_col": 17,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 5,
+        "status": "AVAILABLE",
+        "seat_type": "Wheelchair",
+        "x": 12,
+        "y": 575472,
+        "grid_row": 12,
+        "grid_col": 18,
+        "is_prime": true
+      },
+      {
+        "row": "N",
+        "number": 4,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 577416,
+        "grid_row": 12,
+        "grid_col": 19,
+        "is_prime": false
+      },
+      {
+        "row": "N",
+        "number": 3,
+        "status": "OCCUPIED",
+        "seat_type": "Recliner",
+        "x": 12,
+        "y": 579360,
+        "grid_row": 12,
         "grid_col": 20,
         "is_prime": false
       },
       {
-        "row": "L",
-        "number": 20,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 484086,
-        "grid_row": 10,
-        "grid_col": 19,
-        "is_prime": false
-      },
-      {
-        "row": "L",
-        "number": 19,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 486030,
-        "grid_row": 10,
-        "grid_col": 18,
-        "is_prime": false
-      },
-      {
-        "row": "L",
-        "number": 18,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 487974,
-        "grid_row": 10,
-        "grid_col": 17,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 17,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 489918,
-        "grid_row": 10,
-        "grid_col": 16,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 16,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 491862,
-        "grid_row": 10,
-        "grid_col": 15,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 15,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 493806,
-        "grid_row": 10,
-        "grid_col": 14,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 14,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 495750,
-        "grid_row": 10,
-        "grid_col": 13,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 13,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 497694,
-        "grid_row": 10,
-        "grid_col": 12,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 12,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 499638,
-        "grid_row": 10,
-        "grid_col": 11,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 11,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 501582,
-        "grid_row": 10,
-        "grid_col": 10,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 10,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 503526,
-        "grid_row": 10,
-        "grid_col": 9,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 9,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 505470,
-        "grid_row": 10,
-        "grid_col": 8,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 8,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 507414,
-        "grid_row": 10,
-        "grid_col": 7,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 7,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 509358,
-        "grid_row": 10,
-        "grid_col": 6,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 6,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 511302,
-        "grid_row": 10,
-        "grid_col": 5,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 5,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 513246,
-        "grid_row": 10,
-        "grid_col": 4,
-        "is_prime": true
-      },
-      {
-        "row": "L",
-        "number": 4,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 515190,
-        "grid_row": 10,
-        "grid_col": 3,
-        "is_prime": false
-      },
-      {
-        "row": "L",
-        "number": 3,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 517134,
-        "grid_row": 10,
-        "grid_col": 2,
-        "is_prime": false
-      },
-      {
-        "row": "L",
-        "number": 2,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 519078,
-        "grid_row": 10,
-        "grid_col": 1,
-        "is_prime": false
-      },
-      {
-        "row": "L",
-        "number": 1,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 521022,
-        "grid_row": 10,
-        "grid_col": 0,
-        "is_prime": false
-      },
-      {
-        "row": "M",
-        "number": 12,
-        "status": "AVAILABLE",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 522966,
-        "grid_row": 11,
-        "grid_col": 11,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 11,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 524910,
-        "grid_row": 11,
-        "grid_col": 10,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 10,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 526854,
-        "grid_row": 11,
-        "grid_col": 9,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 9,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 528798,
-        "grid_row": 11,
-        "grid_col": 8,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 8,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 530742,
-        "grid_row": 11,
-        "grid_col": 7,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 7,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 532686,
-        "grid_row": 11,
-        "grid_col": 6,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 6,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 534630,
-        "grid_row": 11,
-        "grid_col": 5,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 5,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 536574,
-        "grid_row": 11,
-        "grid_col": 4,
-        "is_prime": true
-      },
-      {
-        "row": "M",
-        "number": 4,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 538518,
-        "grid_row": 11,
-        "grid_col": 3,
-        "is_prime": false
-      },
-      {
-        "row": "M",
-        "number": 3,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 540462,
-        "grid_row": 11,
-        "grid_col": 2,
-        "is_prime": false
-      },
-      {
-        "row": "M",
-        "number": 2,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 542406,
-        "grid_row": 11,
-        "grid_col": 1,
-        "is_prime": false
-      },
-      {
-        "row": "M",
-        "number": 1,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 544350,
-        "grid_row": 11,
-        "grid_col": 0,
-        "is_prime": false
-      },
-      {
-        "row": "N",
-        "number": 20,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 546294,
-        "grid_row": 12,
-        "grid_col": 19,
-        "is_prime": false
-      },
-      {
-        "row": "N",
-        "number": 19,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 548238,
-        "grid_row": 12,
-        "grid_col": 18,
-        "is_prime": false
-      },
-      {
-        "row": "N",
-        "number": 18,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 550182,
-        "grid_row": 12,
-        "grid_col": 17,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 17,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 552126,
-        "grid_row": 12,
-        "grid_col": 16,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 16,
-        "status": "OCCUPIED",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 554070,
-        "grid_row": 12,
-        "grid_col": 15,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 15,
-        "status": "AVAILABLE",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 556014,
-        "grid_row": 12,
-        "grid_col": 14,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 14,
-        "status": "AVAILABLE",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 557958,
-        "grid_row": 12,
-        "grid_col": 13,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 13,
-        "status": "OCCUPIED",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 559902,
-        "grid_row": 12,
-        "grid_col": 12,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 12,
-        "status": "OCCUPIED",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 561846,
-        "grid_row": 12,
-        "grid_col": 11,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 11,
-        "status": "AVAILABLE",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 563790,
-        "grid_row": 12,
-        "grid_col": 10,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 10,
-        "status": "AVAILABLE",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 565734,
-        "grid_row": 12,
-        "grid_col": 9,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 9,
-        "status": "OCCUPIED",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 567678,
-        "grid_row": 12,
-        "grid_col": 8,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 8,
-        "status": "OCCUPIED",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 569622,
-        "grid_row": 12,
-        "grid_col": 7,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 7,
-        "status": "AVAILABLE",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 571566,
-        "grid_row": 12,
-        "grid_col": 6,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 6,
-        "status": "AVAILABLE",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 573510,
-        "grid_row": 12,
-        "grid_col": 5,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 5,
-        "status": "AVAILABLE",
-        "seat_type": "Wheelchair",
-        "x": 12,
-        "y": 575454,
-        "grid_row": 12,
-        "grid_col": 4,
-        "is_prime": true
-      },
-      {
-        "row": "N",
-        "number": 4,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 577398,
-        "grid_row": 12,
-        "grid_col": 3,
-        "is_prime": false
-      },
-      {
-        "row": "N",
-        "number": 3,
-        "status": "OCCUPIED",
-        "seat_type": "Recliner",
-        "x": 12,
-        "y": 579342,
-        "grid_row": 12,
-        "grid_col": 2,
-        "is_prime": false
-      },
-      {
         "row": "N",
         "number": 2,
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 581286,
+        "y": 581304,
         "grid_row": 12,
-        "grid_col": 1,
+        "grid_col": 21,
         "is_prime": false
       },
       {
@@ -46646,9 +46646,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 583230,
+        "y": 583248,
         "grid_row": 12,
-        "grid_col": 0,
+        "grid_col": 22,
         "is_prime": false
       },
       {
@@ -46657,9 +46657,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 585174,
+        "y": 585192,
         "grid_row": 13,
-        "grid_col": 24,
+        "grid_col": 1,
         "is_prime": false
       },
       {
@@ -46668,9 +46668,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 587118,
+        "y": 587136,
         "grid_row": 13,
-        "grid_col": 23,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -46679,9 +46679,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 589062,
+        "y": 589080,
         "grid_row": 13,
-        "grid_col": 22,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -46690,9 +46690,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 591006,
+        "y": 591024,
         "grid_row": 13,
-        "grid_col": 21,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -46701,9 +46701,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 592950,
+        "y": 592968,
         "grid_row": 13,
-        "grid_col": 20,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -46712,9 +46712,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 594894,
+        "y": 594912,
         "grid_row": 13,
-        "grid_col": 19,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -46723,9 +46723,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 596838,
+        "y": 596856,
         "grid_row": 13,
-        "grid_col": 18,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -46734,9 +46734,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 598782,
+        "y": 598800,
         "grid_row": 13,
-        "grid_col": 17,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -46745,9 +46745,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 600726,
+        "y": 600744,
         "grid_row": 13,
-        "grid_col": 16,
+        "grid_col": 9,
         "is_prime": false
       },
       {
@@ -46756,9 +46756,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 602670,
+        "y": 602688,
         "grid_row": 13,
-        "grid_col": 15,
+        "grid_col": 10,
         "is_prime": false
       },
       {
@@ -46767,9 +46767,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 604614,
+        "y": 604632,
         "grid_row": 13,
-        "grid_col": 14,
+        "grid_col": 11,
         "is_prime": false
       },
       {
@@ -46778,9 +46778,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 606558,
+        "y": 606576,
         "grid_row": 13,
-        "grid_col": 13,
+        "grid_col": 12,
         "is_prime": false
       },
       {
@@ -46789,9 +46789,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 608502,
+        "y": 608520,
         "grid_row": 13,
-        "grid_col": 12,
+        "grid_col": 13,
         "is_prime": false
       },
       {
@@ -46800,9 +46800,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 610446,
+        "y": 610464,
         "grid_row": 13,
-        "grid_col": 11,
+        "grid_col": 14,
         "is_prime": false
       },
       {
@@ -46811,9 +46811,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 612390,
+        "y": 612408,
         "grid_row": 13,
-        "grid_col": 10,
+        "grid_col": 15,
         "is_prime": false
       },
       {
@@ -46822,9 +46822,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 614334,
+        "y": 614352,
         "grid_row": 13,
-        "grid_col": 9,
+        "grid_col": 16,
         "is_prime": false
       },
       {
@@ -46833,9 +46833,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 616278,
+        "y": 616296,
         "grid_row": 13,
-        "grid_col": 8,
+        "grid_col": 17,
         "is_prime": false
       },
       {
@@ -46844,9 +46844,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 618222,
+        "y": 618240,
         "grid_row": 13,
-        "grid_col": 7,
+        "grid_col": 18,
         "is_prime": false
       },
       {
@@ -46855,9 +46855,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 620166,
+        "y": 620184,
         "grid_row": 13,
-        "grid_col": 6,
+        "grid_col": 19,
         "is_prime": false
       },
       {
@@ -46866,9 +46866,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 622110,
+        "y": 622128,
         "grid_row": 13,
-        "grid_col": 5,
+        "grid_col": 20,
         "is_prime": false
       },
       {
@@ -46877,9 +46877,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 624054,
+        "y": 624072,
         "grid_row": 13,
-        "grid_col": 4,
+        "grid_col": 21,
         "is_prime": false
       },
       {
@@ -46888,9 +46888,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 625998,
+        "y": 626016,
         "grid_row": 13,
-        "grid_col": 3,
+        "grid_col": 22,
         "is_prime": false
       },
       {
@@ -46899,9 +46899,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 627942,
+        "y": 627960,
         "grid_row": 13,
-        "grid_col": 2,
+        "grid_col": 23,
         "is_prime": false
       },
       {
@@ -46910,9 +46910,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 629886,
+        "y": 629904,
         "grid_row": 13,
-        "grid_col": 1,
+        "grid_col": 24,
         "is_prime": false
       },
       {
@@ -46921,9 +46921,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 631830,
+        "y": 631848,
         "grid_row": 13,
-        "grid_col": 0,
+        "grid_col": 25,
         "is_prime": false
       },
       {
@@ -46932,9 +46932,9 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 633774,
+        "y": 633792,
         "grid_row": 14,
-        "grid_col": 24,
+        "grid_col": 1,
         "is_prime": false
       },
       {
@@ -46943,9 +46943,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 635718,
+        "y": 635736,
         "grid_row": 14,
-        "grid_col": 23,
+        "grid_col": 2,
         "is_prime": false
       },
       {
@@ -46954,9 +46954,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 637662,
+        "y": 637680,
         "grid_row": 14,
-        "grid_col": 22,
+        "grid_col": 3,
         "is_prime": false
       },
       {
@@ -46965,9 +46965,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 639606,
+        "y": 639624,
         "grid_row": 14,
-        "grid_col": 21,
+        "grid_col": 4,
         "is_prime": false
       },
       {
@@ -46976,9 +46976,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 641550,
+        "y": 641568,
         "grid_row": 14,
-        "grid_col": 20,
+        "grid_col": 5,
         "is_prime": false
       },
       {
@@ -46987,9 +46987,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 643494,
+        "y": 643512,
         "grid_row": 14,
-        "grid_col": 19,
+        "grid_col": 6,
         "is_prime": false
       },
       {
@@ -46998,9 +46998,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 645438,
+        "y": 645456,
         "grid_row": 14,
-        "grid_col": 18,
+        "grid_col": 7,
         "is_prime": false
       },
       {
@@ -47009,9 +47009,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 647382,
+        "y": 647400,
         "grid_row": 14,
-        "grid_col": 17,
+        "grid_col": 8,
         "is_prime": false
       },
       {
@@ -47020,9 +47020,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 649326,
+        "y": 649344,
         "grid_row": 14,
-        "grid_col": 16,
+        "grid_col": 9,
         "is_prime": false
       },
       {
@@ -47031,9 +47031,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 651270,
+        "y": 651288,
         "grid_row": 14,
-        "grid_col": 15,
+        "grid_col": 10,
         "is_prime": false
       },
       {
@@ -47042,9 +47042,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 653214,
+        "y": 653232,
         "grid_row": 14,
-        "grid_col": 14,
+        "grid_col": 11,
         "is_prime": false
       },
       {
@@ -47053,9 +47053,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 655158,
+        "y": 655176,
         "grid_row": 14,
-        "grid_col": 13,
+        "grid_col": 12,
         "is_prime": false
       },
       {
@@ -47064,9 +47064,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 657102,
+        "y": 657120,
         "grid_row": 14,
-        "grid_col": 12,
+        "grid_col": 13,
         "is_prime": false
       },
       {
@@ -47075,9 +47075,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 659046,
+        "y": 659064,
         "grid_row": 14,
-        "grid_col": 11,
+        "grid_col": 14,
         "is_prime": false
       },
       {
@@ -47086,9 +47086,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 660990,
+        "y": 661008,
         "grid_row": 14,
-        "grid_col": 10,
+        "grid_col": 15,
         "is_prime": false
       },
       {
@@ -47097,9 +47097,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 662934,
+        "y": 662952,
         "grid_row": 14,
-        "grid_col": 9,
+        "grid_col": 16,
         "is_prime": false
       },
       {
@@ -47108,9 +47108,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 664878,
+        "y": 664896,
         "grid_row": 14,
-        "grid_col": 8,
+        "grid_col": 17,
         "is_prime": false
       },
       {
@@ -47119,9 +47119,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 666822,
+        "y": 666840,
         "grid_row": 14,
-        "grid_col": 7,
+        "grid_col": 18,
         "is_prime": false
       },
       {
@@ -47130,9 +47130,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 668766,
+        "y": 668784,
         "grid_row": 14,
-        "grid_col": 6,
+        "grid_col": 19,
         "is_prime": false
       },
       {
@@ -47141,9 +47141,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 670710,
+        "y": 670728,
         "grid_row": 14,
-        "grid_col": 5,
+        "grid_col": 20,
         "is_prime": false
       },
       {
@@ -47152,9 +47152,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 672654,
+        "y": 672672,
         "grid_row": 14,
-        "grid_col": 4,
+        "grid_col": 21,
         "is_prime": false
       },
       {
@@ -47163,9 +47163,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 674598,
+        "y": 674616,
         "grid_row": 14,
-        "grid_col": 3,
+        "grid_col": 22,
         "is_prime": false
       },
       {
@@ -47174,9 +47174,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 676542,
+        "y": 676560,
         "grid_row": 14,
-        "grid_col": 2,
+        "grid_col": 23,
         "is_prime": false
       },
       {
@@ -47185,9 +47185,9 @@
         "status": "OCCUPIED",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 678486,
+        "y": 678504,
         "grid_row": 14,
-        "grid_col": 1,
+        "grid_col": 24,
         "is_prime": false
       },
       {
@@ -47196,13 +47196,13 @@
         "status": "AVAILABLE",
         "seat_type": "Recliner",
         "x": 12,
-        "y": 680430,
+        "y": 680448,
         "grid_row": 14,
-        "grid_col": 0,
+        "grid_col": 25,
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-12-01T03:35:19.793931+00:00"
+    "capturedAt": "2026-12-11T14:42:49.017149+00:00"
   },
   "146118073": {
     "showtimeId": "146118073",

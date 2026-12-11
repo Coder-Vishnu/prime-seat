@@ -19,6 +19,8 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+export type AlertMode = 'ANY_SEAT' | 'CONSECUTIVE_GROUP';
+
 export interface AlertRecord {
   id: string;
   userId: string;
@@ -36,6 +38,9 @@ export interface AlertRecord {
   dropProbability?: number;
   status: 'ARMED' | 'DROPPED' | 'EXPIRED';
   topic: string;
+  alertMode?: AlertMode;
+  minGroupSize?: number;
+  groupId?: string;
   createdAt: string;
   triggeredAt?: string;
 }
@@ -161,6 +166,13 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      const alertMode: AlertMode =
+        item.alertMode === 'CONSECUTIVE_GROUP' ? 'CONSECUTIVE_GROUP' : 'ANY_SEAT';
+      const minGroupSize =
+        alertMode === 'CONSECUTIVE_GROUP'
+          ? Math.max(2, Math.floor(Number(item.minGroupSize) || 2))
+          : item.minGroupSize;
+
       const stFallback = getShowtimes().find((s) => s.id === item.showtimeId);
       const record: AlertRecord = {
         id: alertId,
@@ -179,6 +191,9 @@ export async function POST(req: NextRequest) {
         dropProbability: item.dropProbability,
         status,
         topic: item.topic || process.env.NTFY_TOPIC || 'prime-seat-alerts',
+        alertMode,
+        ...(minGroupSize !== undefined ? { minGroupSize } : {}),
+        ...(item.groupId ? { groupId: item.groupId } : {}),
         createdAt: item.createdAt || new Date().toISOString(),
         triggeredAt,
       };

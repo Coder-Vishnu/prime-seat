@@ -118,6 +118,9 @@ async def create_alerts(
             dropProbability=item.dropProbability,
             status=alert_status,
             topic=item.topic,
+            alertMode=item.alertMode,
+            minGroupSize=item.minGroupSize,
+            groupId=item.groupId,
             createdAt=item.createdAt or datetime.now(timezone.utc).isoformat(),
             triggeredAt=triggered_at,
         )

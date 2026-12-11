@@ -3,9 +3,9 @@
 > High-level project tracker and milestone dashboard for prime-seat (Prime Seat).  
 > All low-level task execution details live inside `./tasks/Milestone*.md`.
 
-**Current Version**: `12.0.0.4`  
-**Last Updated**: `2026-12-01`  
-**Active Milestone**: None (Milestone 12.0 Complete)
+**Current Version**: `12.0.1.1`  
+**Last Updated**: `2026-12-11`  
+**Active Milestone**: [Milestone 12.0.1.0](./tasks/Milestone12.0.1.0.md) (Manual Consecutive-Seats Group Alert Mode)
 
 ---
 
@@ -13,7 +13,7 @@
 
 | Milestone | Priority | Status | Target Date | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| None | - | - | - | All current milestones complete |
+| [Milestone 12.0.1.0](./tasks/Milestone12.0.1.0.md) | HIGH | In Progress | 2026-12-11 | Opt-in Manual Consecutive-Seats-Only Group Alert Mode (`2+`, `3+`, `4+`, `5+`, `6+` physically adjacent seats) with default Any-Seat behavior preserved |
 
 ---
 

@@ -8,7 +8,9 @@ from __future__ import annotations
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal, Optional
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+AlertModeType = Literal["ANY_SEAT", "CONSECUTIVE_GROUP"]
 
 
 class HealthResponse(BaseModel):
@@ -52,6 +54,9 @@ class AlertRecordModel(BaseModel):
     dropProbability: Optional[float] = None
     status: Literal["ARMED", "DROPPED", "EXPIRED"] = "ARMED"
     topic: str = "prime-seat-alerts"
+    alertMode: AlertModeType = "ANY_SEAT"
+    minGroupSize: Optional[int] = Field(default=None, ge=2, le=20)
+    groupId: Optional[str] = None
     createdAt: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
     triggeredAt: Optional[str] = None
 
@@ -75,6 +80,9 @@ class AlertCreateRequest(BaseModel):
     dropProbability: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     status: Literal["ARMED", "DROPPED", "EXPIRED"] = "ARMED"
     topic: str = "prime-seat-alerts"
+    alertMode: AlertModeType = "ANY_SEAT"
+    minGroupSize: Optional[int] = Field(default=None, ge=2, le=20)
+    groupId: Optional[str] = Field(default=None, max_length=128)
     createdAt: Optional[str] = None
     triggeredAt: Optional[str] = None
 
@@ -82,6 +90,12 @@ class AlertCreateRequest(BaseModel):
     @classmethod
     def normalize_row(cls, value: Any) -> str:
         return str(value).strip().upper()
+
+    @model_validator(mode="after")
+    def ensure_group_defaults(self) -> "AlertCreateRequest":
+        if self.alertMode == "CONSECUTIVE_GROUP" and self.minGroupSize is None:
+            self.minGroupSize = 2
+        return self
 
 
 class AlertDeleteItem(BaseModel):

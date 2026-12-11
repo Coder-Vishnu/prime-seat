@@ -370,3 +370,49 @@ async def test_singles_and_group_highlights_scattered_and_staggered_pair(monkeyp
     assert "Showtime: 6:30 PM" in pair_kwargs["custom_message"]
     assert "Location: AMC Tysons Corner 16 · Auditorium 11 (Dolby Cinema)" in pair_kwargs["custom_message"]
     assert "Just Dropped: F11" in pair_kwargs["custom_message"]
+
+
+def test_filter_consecutive_runs_and_notification_formatting():
+    from live_redis_daemon import (
+        build_seat_highlight_notification,
+        filter_consecutive_runs,
+        normalize_alert_mode,
+        normalize_min_group_size,
+    )
+
+    assert normalize_alert_mode(None) == "ANY_SEAT"
+    assert normalize_alert_mode("CONSECUTIVE_GROUP") == "CONSECUTIVE_GROUP"
+    assert normalize_min_group_size(None) == 2
+    assert normalize_min_group_size(1) == 2
+    assert normalize_min_group_size(4) == 4
+
+    parsed_seats = [
+        {"row": "L", "number": n, "x": 700 - (n - 1) * 34 if n <= 8 else 700 - (n - 1) * 34 - 220}
+        for n in range(1, 17)
+    ] + [
+        {"row": "F", "number": n, "x": 800 - (n - 1) * 34}
+        for n in range(1, 25)
+    ]
+
+    open_pool = ["L7", "L8", "L9", "F9", "F10", "F11", "F12"]
+    assert filter_consecutive_runs(open_pool, min_group_size=2, parsed_seats=parsed_seats) == [
+        ["F9", "F10", "F11", "F12"],
+        ["L7", "L8"],
+    ]
+    assert filter_consecutive_runs(open_pool, min_group_size=3, parsed_seats=parsed_seats) == [
+        ["F9", "F10", "F11", "F12"]
+    ]
+    assert filter_consecutive_runs(open_pool, min_group_size=5, parsed_seats=parsed_seats) == []
+
+    title, msg, _ = build_seat_highlight_notification(
+        "Avengers: Doomsday",
+        ["F9", "F10", "F11", "F12"],
+        open_pool,
+        parsed_seats=parsed_seats,
+        alert_mode="CONSECUTIVE_GROUP",
+        min_group_size=3,
+    )
+    assert "CONSECUTIVE 3+ MATCH" in title
+    assert "Consecutive Rule: 3+ seats side-by-side" in msg
+    assert "L7-L8" not in msg
+
