@@ -7392,7 +7392,7 @@
     "totalSeats": 262,
     "occupiedSeats": 232,
     "availableSeats": 30,
-    "capturedAt": "2026-12-11T14:42:30.190221+00:00",
+    "capturedAt": "2026-12-11T14:54:49.543191+00:00",
     "availableSeatKeys": [
       "A26",
       "A25",
@@ -47202,7 +47202,7 @@
         "is_prime": false
       }
     ],
-    "capturedAt": "2026-12-11T14:42:49.017149+00:00"
+    "capturedAt": "2026-12-11T14:55:08.459946+00:00"
   },
   "146118073": {
     "showtimeId": "146118073",

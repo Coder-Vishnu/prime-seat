@@ -163,4 +163,46 @@ describe('Task 3: In-App Saved Alerts Dashboard & Drawer UI', () => {
       expect(screen.getByText('No Saved Alerts Yet')).toBeDefined();
     });
   });
+
+  it('renders CONSECUTIVE badge and status for CONSECUTIVE_GROUP alert showtimes', async () => {
+    const consecutiveAlerts = [9, 10, 11].map((num) => ({
+      id: `alert_usr_patron_prime_145280219_F${num}`,
+      userId: 'usr_patron_prime',
+      showtimeId: '145280219',
+      movieTitle: 'Avengers: Doomsday',
+      showDate: '2026-12-18',
+      showtime: '6:30 PM',
+      format: 'DOLBY_CINEMA',
+      auditoriumName: 'Auditorium 11 (Dolby Cinema)',
+      row: 'F',
+      seatNumber: num,
+      seatKey: `F${num}`,
+      isPrime: true,
+      dropProbability: 0.72,
+      status: 'ARMED',
+      topic: 'prime-seat-alerts',
+      alertMode: 'CONSECUTIVE_GROUP',
+      minGroupSize: 3,
+      groupId: 'grp_usr_patron_prime_145280219',
+      createdAt: '2026-12-11T00:00:00.000Z',
+    }));
+
+    global.fetch = vi.fn().mockImplementation(async () => ({
+      ok: true,
+      json: async () => ({ success: true, alerts: consecutiveAlerts }),
+    }));
+
+    render(
+      <UserProvider>
+        <SavedAlertsDrawer isOpen={true} onClose={() => {}} />
+      </UserProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('consecutive-badge-145280219')).toHaveTextContent(
+        'CONSECUTIVE 3+ ONLY'
+      );
+      expect(screen.getByText('ARMED · WAITING FOR 3+ TOGETHER')).toBeDefined();
+    });
+  });
 });

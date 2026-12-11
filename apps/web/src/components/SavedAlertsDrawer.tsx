@@ -18,6 +18,8 @@ export interface ShowtimeAlertGroup {
   topic: string;
   alerts: AlertRecord[];
   droppedCount: number;
+  alertMode: 'ANY_SEAT' | 'CONSECUTIVE_GROUP';
+  minGroupSize: number;
 }
 
 export interface SavedAlertsDrawerProps {
@@ -87,6 +89,13 @@ export const SavedAlertsDrawer: React.FC<SavedAlertsDrawerProps> = ({
       const first = sorted[0];
       const droppedCount = sorted.filter((a) => a.status === 'DROPPED').length;
       const dateRaw = sorted.find((a) => a.showDate)?.showDate;
+      const consecutiveRecord = sorted.find((a) => a.alertMode === 'CONSECUTIVE_GROUP');
+      const alertMode: 'ANY_SEAT' | 'CONSECUTIVE_GROUP' = consecutiveRecord
+        ? 'CONSECUTIVE_GROUP'
+        : 'ANY_SEAT';
+      const minGroupSize = consecutiveRecord
+        ? Math.max(2, Number(consecutiveRecord.minGroupSize) || 2)
+        : 2;
       groups.push({
         showtimeId,
         movieTitle: first.movieTitle || 'Featured Movie',
@@ -98,6 +107,8 @@ export const SavedAlertsDrawer: React.FC<SavedAlertsDrawerProps> = ({
         topic: first.topic || process.env.NEXT_PUBLIC_NTFY_TOPIC || 'prime-seat-alerts',
         alerts: sorted,
         droppedCount,
+        alertMode,
+        minGroupSize,
       });
     }
 
@@ -291,12 +302,24 @@ export const SavedAlertsDrawer: React.FC<SavedAlertsDrawerProps> = ({
                           }`}
                         >
                           {hasDropped
-                            ? `⚡ ${group.droppedCount} VACANCY DROPPED — AVAILABLE NOW`
-                            : 'ARMED & WATCHING'}
+                            ? group.alertMode === 'CONSECUTIVE_GROUP'
+                              ? `🔥 ${group.minGroupSize}+ TOGETHER DROPPED — AVAILABLE NOW`
+                              : `⚡ ${group.droppedCount} VACANCY DROPPED — AVAILABLE NOW`
+                            : group.alertMode === 'CONSECUTIVE_GROUP'
+                              ? `ARMED · WAITING FOR ${group.minGroupSize}+ TOGETHER`
+                              : 'ARMED & WATCHING'}
                         </span>
                       </div>
 
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                        {group.alertMode === 'CONSECUTIVE_GROUP' && (
+                          <span
+                            data-testid={`consecutive-badge-${group.showtimeId}`}
+                            className="text-[10px] font-mono px-2 py-0.5 rounded bg-violet-500/20 text-violet-200 border border-violet-400/50 font-bold"
+                          >
+                            CONSECUTIVE {group.minGroupSize}+ ONLY
+                          </span>
+                        )}
                         <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-sky-950/70 text-sky-300 border border-sky-500/30 font-bold">
                           {group.alerts.length} {group.alerts.length === 1 ? 'Seat' : 'Seats'}
                         </span>

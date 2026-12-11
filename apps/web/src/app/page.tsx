@@ -87,6 +87,8 @@ export default function Home() {
   const [selectedSeats, setSelectedSeats] = useState<SeatData[]>([]);
   const [watchedSeats, setWatchedSeats] = useState<SeatData[]>([]);
   const [savedShowtimeAlerts, setSavedShowtimeAlerts] = useState<AlertRecord[]>([]);
+  const [watchlistAlertMode, setWatchlistAlertMode] = useState<'ANY_SEAT' | 'CONSECUTIVE_GROUP'>('ANY_SEAT');
+  const [watchlistMinGroupSize, setWatchlistMinGroupSize] = useState<number>(2);
   const [isSavingWatchlist, setIsSavingWatchlist] = useState<boolean>(false);
   const [watchlistToast, setWatchlistToast] = useState<string | null>(null);
   const hydratedShowtimeSelectionRef = useRef<string | null>(null);
@@ -171,6 +173,11 @@ export default function Home() {
         if (data?.success && Array.isArray(data.alerts)) {
           const list = data.alerts as AlertRecord[];
           setSavedShowtimeAlerts(list);
+          const consecutiveAlert = list.find((a) => a.alertMode === 'CONSECUTIVE_GROUP');
+          setWatchlistAlertMode(consecutiveAlert ? 'CONSECUTIVE_GROUP' : 'ANY_SEAT');
+          setWatchlistMinGroupSize(
+            consecutiveAlert ? Math.max(2, Number(consecutiveAlert.minGroupSize) || 2) : 2
+          );
           if (applySelection && list.length > 0) {
             const hydrated = hydrateSeatsFromAlertRecords(list, seatPool);
             setSelectedSeats(hydrated);
@@ -235,8 +242,25 @@ export default function Home() {
     [savedShowtimeAlerts, selectedSeatKeySet]
   );
   const isEditingSavedAlert = savedShowtimeAlerts.length > 0;
+  const savedConsecutiveAlert = useMemo(
+    () => savedShowtimeAlerts.find((a) => a.alertMode === 'CONSECUTIVE_GROUP'),
+    [savedShowtimeAlerts]
+  );
+  const savedWatchlistMode: 'ANY_SEAT' | 'CONSECUTIVE_GROUP' = savedConsecutiveAlert
+    ? 'CONSECUTIVE_GROUP'
+    : 'ANY_SEAT';
+  const savedWatchlistMinSize = savedConsecutiveAlert
+    ? Math.max(2, Number(savedConsecutiveAlert.minGroupSize) || 2)
+    : 2;
+  const hasAlertModeChanged =
+    isEditingSavedAlert &&
+    selectedSeats.length > 0 &&
+    (watchlistAlertMode !== savedWatchlistMode ||
+      (watchlistAlertMode === 'CONSECUTIVE_GROUP' &&
+        watchlistMinGroupSize !== savedWatchlistMinSize));
   const hasUnsavedWatchlistChanges =
-    isEditingSavedAlert && (addedWatchlistSeats.length > 0 || removedWatchlistAlerts.length > 0);
+    isEditingSavedAlert &&
+    (addedWatchlistSeats.length > 0 || removedWatchlistAlerts.length > 0 || hasAlertModeChanged);
 
   // Pipeline handlers
   const handleSelectDate = (dateStr: string) => {
@@ -244,6 +268,8 @@ export default function Home() {
     setSelectedSeats([]);
     setWatchedSeats([]);
     setSavedShowtimeAlerts([]);
+    setWatchlistAlertMode('ANY_SEAT');
+    setWatchlistMinGroupSize(2);
     hydratedShowtimeSelectionRef.current = null;
     setSelectedSeat(null);
     setStage('SHOWTIMES');
@@ -255,6 +281,8 @@ export default function Home() {
     setSelectedSeats([]);
     setWatchedSeats([]);
     setSavedShowtimeAlerts([]);
+    setWatchlistAlertMode('ANY_SEAT');
+    setWatchlistMinGroupSize(2);
     hydratedShowtimeSelectionRef.current = null;
     setSelectedSeat(null);
     setWatchlistToast(null);
@@ -305,12 +333,17 @@ export default function Home() {
     const targetLayout = getAuditoriumLayout(resolvedShowtime.auditoriumId);
     const groupAlerts = group?.alerts || [];
     const hydrated = hydrateSeatsFromAlertRecords(groupAlerts, targetLayout.seats);
+    const consecutiveAlert = groupAlerts.find((a) => a.alertMode === 'CONSECUTIVE_GROUP');
 
     hydratedShowtimeSelectionRef.current = showtimeId;
     setSelectedDate(resolvedShowtime.date);
     setSelectedMovie(resolvedMovie);
     setSelectedShowtime(resolvedShowtime);
     setSavedShowtimeAlerts(groupAlerts);
+    setWatchlistAlertMode(consecutiveAlert ? 'CONSECUTIVE_GROUP' : 'ANY_SEAT');
+    setWatchlistMinGroupSize(
+      consecutiveAlert ? Math.max(2, Number(consecutiveAlert.minGroupSize) || 2) : 2
+    );
     setSelectedSeats(hydrated);
     setWatchedSeats(hydrated);
     setSelectedSeat(null);
@@ -355,8 +388,18 @@ export default function Home() {
       }
 
       let newlySaved: AlertRecord[] = [];
-      if (addedWatchlistSeats.length > 0) {
-        const recordsPayload = addedWatchlistSeats.map((s) => {
+      const seatsToUpsert = hasAlertModeChanged ? selectedSeats : addedWatchlistSeats;
+      const effectiveMode: 'ANY_SEAT' | 'CONSECUTIVE_GROUP' =
+        selectedSeats.length > 1 ? watchlistAlertMode : 'ANY_SEAT';
+      const effectiveMinGroupSize =
+        effectiveMode === 'CONSECUTIVE_GROUP' ? Math.max(2, watchlistMinGroupSize) : undefined;
+      const effectiveGroupId =
+        effectiveMode === 'CONSECUTIVE_GROUP'
+          ? `grp_${currentUserId}_${selectedShowtime.id}`
+          : undefined;
+
+      if (seatsToUpsert.length > 0) {
+        const recordsPayload = seatsToUpsert.map((s) => {
           saveAlert({
             id: `${selectedShowtime.id}-${s.row}-${s.number}`,
             showtimeId: selectedShowtime.id,
@@ -370,6 +413,9 @@ export default function Home() {
             seatNumber: s.number,
             isPrime: s.is_prime,
             dropProbability: s.drop_probability,
+            alertMode: effectiveMode,
+            ...(effectiveMinGroupSize !== undefined ? { minGroupSize: effectiveMinGroupSize } : {}),
+            ...(effectiveGroupId ? { groupId: effectiveGroupId } : {}),
             createdAt: new Date().toISOString(),
           });
           return {
@@ -388,6 +434,9 @@ export default function Home() {
             dropProbability: s.drop_probability,
             status: 'ARMED',
             topic: currentTopic,
+            alertMode: effectiveMode,
+            ...(effectiveMinGroupSize !== undefined ? { minGroupSize: effectiveMinGroupSize } : {}),
+            ...(effectiveGroupId ? { groupId: effectiveGroupId } : {}),
             createdAt: new Date().toISOString(),
           };
         });
@@ -406,8 +455,9 @@ export default function Home() {
       }
 
       const removedIds = new Set(removedWatchlistAlerts.map((a) => a.id));
+      const upsertedIds = new Set(newlySaved.map((a) => a.id));
       const updatedSaved = [
-        ...savedShowtimeAlerts.filter((a) => !removedIds.has(a.id)),
+        ...savedShowtimeAlerts.filter((a) => !removedIds.has(a.id) && !upsertedIds.has(a.id)),
         ...newlySaved,
       ];
       setSavedShowtimeAlerts(updatedSaved);
@@ -429,6 +479,8 @@ export default function Home() {
   const handleRevertWatchlistChanges = () => {
     const restored = hydrateSeatsFromAlertRecords(savedShowtimeAlerts, activeSeats);
     setSelectedSeats(restored);
+    setWatchlistAlertMode(savedWatchlistMode);
+    setWatchlistMinGroupSize(savedWatchlistMinSize);
     setSelectedSeat(null);
     setWatchlistToast('Reverted seat selection to saved Cloud Redis watchlist.');
     setTimeout(() => setWatchlistToast(null), 2500);
@@ -886,6 +938,53 @@ export default function Home() {
                         -{removedWatchlistAlerts.length} removed
                       </span>
                     )}
+                    {selectedSeats.length >= 2 && (
+                      <div className="flex items-center gap-1 bg-neutral-950/70 border border-neutral-800 rounded-lg p-0.5">
+                        <button
+                          type="button"
+                          data-testid="dock-mode-any-seat"
+                          onClick={() => setWatchlistAlertMode('ANY_SEAT')}
+                          className={`text-[10px] px-2 py-0.5 rounded font-bold transition ${
+                            watchlistAlertMode === 'ANY_SEAT'
+                              ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                              : 'text-neutral-400 hover:text-neutral-200'
+                          }`}
+                        >
+                          Any Seat
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="dock-mode-consecutive-group"
+                          onClick={() => setWatchlistAlertMode('CONSECUTIVE_GROUP')}
+                          className={`text-[10px] px-2 py-0.5 rounded font-bold transition ${
+                            watchlistAlertMode === 'CONSECUTIVE_GROUP'
+                              ? 'bg-violet-500/25 text-violet-200 border border-violet-400/50'
+                              : 'text-neutral-400 hover:text-neutral-200'
+                          }`}
+                        >
+                          Consecutive Only
+                        </button>
+                        {watchlistAlertMode === 'CONSECUTIVE_GROUP' && (
+                          <div className="flex items-center gap-0.5 pl-1 border-l border-neutral-800">
+                            {[2, 3, 4, 5, 6].map((sz) => (
+                              <button
+                                key={sz}
+                                type="button"
+                                data-testid={`dock-min-size-${sz}`}
+                                onClick={() => setWatchlistMinGroupSize(sz)}
+                                className={`text-[10px] px-1.5 py-0.5 rounded font-mono font-bold transition ${
+                                  watchlistMinGroupSize === sz
+                                    ? 'bg-violet-500 text-white'
+                                    : 'text-neutral-400 hover:text-white'
+                                }`}
+                              >
+                                {sz}+
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 flex-wrap max-h-32 overflow-y-auto pr-1">
                     {selectedSeats.map((s) => {
@@ -992,6 +1091,8 @@ export default function Home() {
                 movie={selectedMovie}
                 theatreName={selectedTheatre.name}
                 auditoriumName={activeAuditorium.name}
+                initialAlertMode={watchlistAlertMode}
+                initialMinGroupSize={watchlistMinGroupSize}
                 onClose={() => {
                   setIsAlertModalOpen(false);
                   setSelectedSeat(null);
@@ -1003,6 +1104,10 @@ export default function Home() {
                     loadShowtimeSavedAlerts(selectedShowtime.id, activeSeats, false);
                   }
                   refreshAlertCount();
+                }}
+                onAlertConfigChange={(meta) => {
+                  setWatchlistAlertMode(meta.alertMode);
+                  setWatchlistMinGroupSize(meta.minGroupSize);
                 }}
               />
             )}

@@ -34,13 +34,13 @@ Each task completion increments the BUILD number (4th digit) by 1:
 
 ## Progress Summary
 
-**Completion:** 2 of 5 tasks complete (40%)
+**Completion:** 3 of 5 tasks complete (60%)
 
 | Task | Priority | Status | Version | Deployed / Verified |
 | :--- | :--- | :--- | :--- | :--- |
 | Task 0: Milestone Initialization | SETUP | ✅ Complete | `12.0.1.0` | 2026-12-11 |
 | Task 1: Alert Schema Contract & Consecutive-Run Matching Engine | HIGH | ✅ Complete | `12.0.1.1` | 2026-12-11 |
-| Task 2: UI Mode Toggle, Group Size Selector & Saved Alerts Badges | HIGH | Pending | `12.0.1.2` | - |
+| Task 2: UI Mode Toggle, Group Size Selector & Saved Alerts Badges | HIGH | ✅ Complete | `12.0.1.2` | 2026-12-11 |
 | Task 3: Backend Immediate Check, Poller & Daemon Group Suppression/Rearm | CRITICAL | Pending | `12.0.1.3` | - |
 | Task 4: Automated Verification Suite & Build Check | CRITICAL | Pending | `12.0.1.4` | - |
 
@@ -158,7 +158,7 @@ Define backward-compatible alert mode metadata (`alertMode`, `minGroupSize`, `gr
 
 **Estimated Time:** 1.5 hours  
 **Actual Time:** [Fill in when complete]  
-**Status:** Pending  
+**Status:** ✅ Complete  
 **Version:** `12.0.1.2`  
 **Dependencies:** Task 1  
 
@@ -177,9 +177,9 @@ Expose a clear manual toggle in the seat alert modal and multi-seat watchlist do
 4. Update `SavedAlertsDrawer.tsx` to display a distinct badge for `CONSECUTIVE_GROUP` alerts (e.g., `CONSECUTIVE 2+ ONLY` / `CONSECUTIVE 3+ ONLY`) and reflect group trigger status (`ARMED & WATCHING` vs `🔥 N+ TOGETHER DROPPED`).
 
 ### Verification Gates & Testing
-- [ ] Static type check passes with 0 errors
-- [ ] `SeatAlertModal` defaults to `ANY_SEAT` and sends `alertMode: 'CONSECUTIVE_GROUP'`, `minGroupSize`, and `groupId` when selected
-- [ ] `SavedAlertsDrawer` renders consecutive-group badges and handles disarming cleanly
+- [x] Static type check passes with 0 errors
+- [x] `SeatAlertModal` defaults to `ANY_SEAT` and sends `alertMode: 'CONSECUTIVE_GROUP'`, `minGroupSize`, and `groupId` when selected
+- [x] `SavedAlertsDrawer` renders consecutive-group badges and handles disarming cleanly
 
 ### Success Criteria
 - Single-seat modal and default multi-seat watchlist flow remain identical unless the user manually selects Consecutive Seats Only
