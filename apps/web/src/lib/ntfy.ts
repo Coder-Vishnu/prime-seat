@@ -1,5 +1,14 @@
 // apps/web/src/lib/ntfy.ts
 
+export type AlertMode = 'ANY_SEAT' | 'CONSECUTIVE_GROUP';
+
+export interface LayoutSeatHint {
+  row: string;
+  number: number;
+  grid_col?: number;
+  x?: number;
+}
+
 export interface NtfySeatGroupDetails {
   topic: string;
   showtimeId: string;
@@ -10,9 +19,24 @@ export interface NtfySeatGroupDetails {
   auditoriumName?: string;
   seatKeys: string[];
   checkoutUrl?: string;
+  alertMode?: AlertMode;
+  minGroupSize?: number;
+  layoutSeats?: LayoutSeatHint[];
 }
 
 const SEAT_KEY_RE = /^([A-Za-z]+)-?(\d+)$/;
+
+export function normalizeAlertMode(mode?: string | null): AlertMode {
+  return String(mode || '').trim().toUpperCase() === 'CONSECUTIVE_GROUP'
+    ? 'CONSECUTIVE_GROUP'
+    : 'ANY_SEAT';
+}
+
+export function normalizeMinGroupSize(size?: number | null): number {
+  const num = Number(size);
+  if (!Number.isFinite(num) || num < 2) return 2;
+  return Math.min(20, Math.floor(num));
+}
 
 export function formatShowtimeDateLabel(rawDate?: string): string {
   const val = (rawDate || '').trim();
@@ -52,19 +76,117 @@ export function sortNormalizedSeatKeys(seatKeys: string[]): string[] {
   return normalized.map((s) => s.key);
 }
 
-export function findAdjacentSeatRuns(seatKeys: string[]): string[][] {
-  const sorted = sortNormalizedSeatKeys(seatKeys);
-  const byRow = new Map<string, number[]>();
+function computeTypicalSeatDx(rowSeatsMap: Map<string, LayoutSeatHint[]>): number {
+  const gaps: number[] = [];
+  for (const rowSeats of rowSeatsMap.values()) {
+    for (let i = 0; i < rowSeats.length - 1; i++) {
+      const a = rowSeats[i];
+      const b = rowSeats[i + 1];
+      if (Math.abs(b.number - a.number) !== 1) continue;
+      if (typeof a.x === 'number' && typeof b.x === 'number' && Number.isFinite(a.x) && Number.isFinite(b.x)) {
+        const dx = Math.abs(b.x - a.x);
+        if (dx > 0) gaps.push(dx);
+      }
+    }
+  }
+  if (gaps.length === 0) return 0;
+  gaps.sort((a, b) => a - b);
+  return gaps[Math.floor(gaps.length / 2)];
+}
 
+export function findAdjacentSeatRuns(
+  seatKeys: string[],
+  layoutSeats?: LayoutSeatHint[]
+): string[][] {
+  const sorted = sortNormalizedSeatKeys(seatKeys);
+  if (sorted.length < 2) return [];
+
+  const openSet = new Set(sorted);
+  const runs: string[][] = [];
+  const coveredRows = new Set<string>();
+
+  if (layoutSeats && layoutSeats.length > 0) {
+    const rowSeatsMap = new Map<string, LayoutSeatHint[]>();
+    for (const seat of layoutSeats) {
+      const row = String(seat.row || '').trim().toUpperCase();
+      const num = Number(seat.number);
+      if (!row || !Number.isFinite(num)) continue;
+      const arr = rowSeatsMap.get(row) || [];
+      arr.push({ ...seat, row, number: num });
+      rowSeatsMap.set(row, arr);
+    }
+
+    for (const [row, arr] of rowSeatsMap.entries()) {
+      arr.sort((a, b) => a.number - b.number);
+      coveredRows.add(row);
+    }
+
+    const typicalDx = computeTypicalSeatDx(rowSeatsMap);
+    const maxAdjDx = typicalDx > 0 ? typicalDx * 1.65 : null;
+
+    for (const row of Array.from(rowSeatsMap.keys()).sort()) {
+      const seats = rowSeatsMap.get(row)!;
+      let currentRun: string[] = [];
+      let prevIdx = -10;
+      let prevSeat: LayoutSeatHint | null = null;
+
+      for (let idx = 0; idx < seats.length; idx++) {
+        const seat = seats[idx];
+        const key = `${row}${seat.number}`;
+        if (!openSet.has(key)) {
+          if (currentRun.length >= 2) runs.push(currentRun);
+          currentRun = [];
+          continue;
+        }
+
+        let canExtend = false;
+        if (currentRun.length > 0 && prevSeat !== null && idx === prevIdx + 1) {
+          if (
+            maxAdjDx !== null &&
+            typeof seat.x === 'number' &&
+            typeof prevSeat.x === 'number' &&
+            Number.isFinite(seat.x) &&
+            Number.isFinite(prevSeat.x)
+          ) {
+            canExtend = Math.abs(seat.x - prevSeat.x) <= maxAdjDx;
+          } else if (
+            typeof seat.grid_col === 'number' &&
+            typeof prevSeat.grid_col === 'number' &&
+            Number.isFinite(seat.grid_col) &&
+            Number.isFinite(prevSeat.grid_col)
+          ) {
+            canExtend = Math.abs(seat.grid_col - prevSeat.grid_col) <= 1.5;
+          } else {
+            canExtend = Math.abs(seat.number - prevSeat.number) === 1;
+          }
+        }
+
+        if (canExtend) {
+          currentRun.push(key);
+        } else {
+          if (currentRun.length >= 2) runs.push(currentRun);
+          currentRun = [key];
+        }
+
+        prevIdx = idx;
+        prevSeat = seat;
+      }
+
+      if (currentRun.length >= 2) runs.push(currentRun);
+    }
+  }
+
+  const byRow = new Map<string, number[]>();
   for (const k of sorted) {
     const m = SEAT_KEY_RE.exec(k);
     if (!m) continue;
-    const arr = byRow.get(m[1]) || [];
+    const row = m[1];
+    if (coveredRows.has(row)) continue;
+    const arr = byRow.get(row) || [];
     arr.push(Number(m[2]));
-    byRow.set(m[1], arr);
+    byRow.set(row, arr);
   }
 
-  const runs: string[][] = [];
   for (const [row, nums] of byRow.entries()) {
     nums.sort((a, b) => a - b);
     let current: string[] = [];
@@ -86,6 +208,15 @@ export function findAdjacentSeatRuns(seatKeys: string[]): string[][] {
   return runs;
 }
 
+export function findConsecutiveSeatGroups(
+  seatKeys: string[],
+  minGroupSize = 2,
+  layoutSeats?: LayoutSeatHint[]
+): string[][] {
+  const minSize = normalizeMinGroupSize(minGroupSize);
+  return findAdjacentSeatRuns(seatKeys, layoutSeats).filter((run) => run.length >= minSize);
+}
+
 function describeGroupCount(n: number): string {
   if (n === 2) return 'PAIR (2 together)';
   if (n <= 10) return `GROUP OF ${n} together`;
@@ -94,7 +225,12 @@ function describeGroupCount(n: number): string {
 
 export function buildNtfyAlertPayload(details: NtfySeatGroupDetails) {
   const sortedSeats = sortNormalizedSeatKeys(details.seatKeys);
-  const adjacentRuns = findAdjacentSeatRuns(sortedSeats);
+  const mode = normalizeAlertMode(details.alertMode);
+  const minSize = normalizeMinGroupSize(details.minGroupSize);
+  const adjacentRuns =
+    mode === 'CONSECUTIVE_GROUP'
+      ? findConsecutiveSeatGroups(sortedSeats, minSize, details.layoutSeats)
+      : findAdjacentSeatRuns(sortedSeats, details.layoutSeats);
   const movie = details.movieTitle?.trim() || 'AMC Showtime';
   const dateLabel = formatShowtimeDateLabel(details.showDate);
   const timeLabel = details.showTime?.trim() || 'Time TBD';
@@ -114,20 +250,29 @@ export function buildNtfyAlertPayload(details: NtfySeatGroupDetails) {
     const kind = describeGroupCount(top.length);
     const extra = adjacentRuns.length - 1;
     const suffix = extra > 0 ? ` (+${extra} more group${extra > 1 ? 's' : ''})` : '';
-    title = `🔥 ${kind} open: ${topRange}${suffix} — ${movie}`;
+    title =
+      mode === 'CONSECUTIVE_GROUP'
+        ? `🔥 CONSECUTIVE ${minSize}+ MATCH (${kind}): ${topRange}${suffix} — ${movie}`
+        : `🔥 ${kind} open: ${topRange}${suffix} — ${movie}`;
     const groupDesc = adjacentRuns
       .map((r) => `${r[0]}-${r[r.length - 1]} (${describeGroupCount(r.length)})`)
       .join(', ');
-    message = [
-      '🔥 SEATS OPEN TOGETHER (SIDE-BY-SIDE)!',
+    const lines = [
+      mode === 'CONSECUTIVE_GROUP'
+        ? `🔥 CONSECUTIVE SEATS MATCH (${minSize}+ SIDE-BY-SIDE)!`
+        : '🔥 SEATS OPEN TOGETHER (SIDE-BY-SIDE)!',
       '',
       `Movie: ${movie}`,
       `Date: ${dateLabel}`,
       `Showtime: ${timeLabel}`,
       `Location: ${location}`,
+      ...(mode === 'CONSECUTIVE_GROUP'
+        ? [`Consecutive Rule: ${minSize}+ seats side-by-side`]
+        : []),
       `Side-by-Side Together: ${groupDesc}`,
       `Seats Opened (${sortedSeats.length}): ${sortedSeats.join(', ')}`,
-    ].join('\n');
+    ];
+    message = lines.join('\n');
     tags = ['fire', 'movie_camera', 'tada'];
   } else if (sortedSeats.length >= 2) {
     const count = sortedSeats.length;

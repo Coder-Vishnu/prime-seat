@@ -19,6 +19,9 @@ export interface SavedAlert {
   seatNumber: number;
   isPrime: boolean;
   dropProbability?: number;
+  alertMode?: 'ANY_SEAT' | 'CONSECUTIVE_GROUP';
+  minGroupSize?: number;
+  groupId?: string;
   createdAt: string;
 }
 

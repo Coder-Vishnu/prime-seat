@@ -350,3 +350,50 @@ def test_bulk_delete_alerts_disarms_entire_showtime(client: TestClient, fake_red
     assert del_res.json()["removedCount"] == 3
     assert client.get("/api/v1/alerts?userId=usr_bulk").json()["alerts"] == []
     assert client.get("/api/v1/alerts?showtimeId=145280219").json()["watchers"] == {}
+
+
+def test_consecutive_group_alert_schema_validation(client: TestClient):
+    # Invalid minGroupSize (< 2) is rejected by Pydantic v2
+    bad_res = client.post(
+        "/api/v1/alerts",
+        json={
+            "userId": "usr_group",
+            "showtimeId": "145280219",
+            "row": "E",
+            "seatNumber": 9,
+            "alertMode": "CONSECUTIVE_GROUP",
+            "minGroupSize": 1,
+        },
+    )
+    assert bad_res.status_code == 422
+
+    # Valid CONSECUTIVE_GROUP defaults minGroupSize to 2 when omitted and preserves groupId
+    ok_res = client.post(
+        "/api/v1/alerts",
+        json=[
+            {
+                "userId": "usr_group",
+                "showtimeId": "145280219",
+                "row": "E",
+                "seatNumber": 9,
+                "alertMode": "CONSECUTIVE_GROUP",
+                "groupId": "grp_e9_e10",
+            },
+            {
+                "userId": "usr_group",
+                "showtimeId": "145280219",
+                "row": "E",
+                "seatNumber": 10,
+                "alertMode": "CONSECUTIVE_GROUP",
+                "minGroupSize": 3,
+                "groupId": "grp_e9_e10",
+            },
+        ],
+    )
+    assert ok_res.status_code == 200
+    alerts = ok_res.json()["alerts"]
+    assert alerts[0]["alertMode"] == "CONSECUTIVE_GROUP"
+    assert alerts[0]["minGroupSize"] == 2
+    assert alerts[0]["groupId"] == "grp_e9_e10"
+    assert alerts[1]["minGroupSize"] == 3
+

@@ -227,6 +227,38 @@ def find_adjacent_seat_groups(
     return runs
 
 
+def normalize_alert_mode(mode: Any) -> str:
+    """Normalizes alert mode to CONSECUTIVE_GROUP or default ANY_SEAT."""
+    if str(mode or "").strip().upper() == "CONSECUTIVE_GROUP":
+        return "CONSECUTIVE_GROUP"
+    return "ANY_SEAT"
+
+
+def normalize_min_group_size(value: Any) -> int:
+    """Normalizes minimum consecutive seat group size to an integer >= 2 (clamped 2..20)."""
+    try:
+        size = int(value)
+    except (TypeError, ValueError):
+        return 2
+    if size < 2:
+        return 2
+    return min(20, size)
+
+
+def filter_consecutive_runs(
+    open_seat_keys: Iterable[str],
+    min_group_size: int = 2,
+    parsed_seats: Optional[List[Dict[str, Any]]] = None,
+) -> List[List[str]]:
+    """
+    Returns physically adjacent seat runs of length >= min_group_size,
+    preserving DOM coordinate / aisle-gap filtering when parsed_seats is supplied.
+    """
+    min_size = normalize_min_group_size(min_group_size)
+    runs = find_adjacent_seat_groups(open_seat_keys, parsed_seats=parsed_seats)
+    return [run for run in runs if len(run) >= min_size]
+
+
 def format_seat_range(run: List[str]) -> str:
     """Formats a contiguous run like ['F9', 'F10', 'F11'] as 'F9-F11'."""
     if not run:
@@ -356,18 +388,26 @@ def build_seat_highlight_notification(
     show_date: str = "",
     show_time: str = "",
     location: str = "AMC Tysons Corner 16",
+    alert_mode: str = "ANY_SEAT",
+    min_group_size: Optional[int] = None,
 ) -> Tuple[str, str, List[str]]:
     """
     Builds Singles + Group Highlights push payload:
       1. Single seat drop -> crisp classic single-seat drop alert
       2. Scattered 2..10+ open seats -> consolidated multi-seat alert
       3. Side-by-side 2..10+ adjacent seats -> priority pair/group banner
-    Always includes movie title, showtime date, showtime time, location, opened seats,
-    and whether multiple seats are adjacent together.
+    When alert_mode == 'CONSECUTIVE_GROUP', filters runs by min_group_size and labels
+    the consecutive-group rule clearly.
     """
     sorted_dropped = sort_seat_keys(newly_dropped)
     sorted_open = sort_seat_keys(open_pool or sorted_dropped)
-    adjacent_runs = find_adjacent_seat_groups(sorted_open, parsed_seats=parsed_seats)
+    mode = normalize_alert_mode(alert_mode)
+    min_size = normalize_min_group_size(min_group_size)
+    adjacent_runs = (
+        filter_consecutive_runs(sorted_open, min_group_size=min_size, parsed_seats=parsed_seats)
+        if mode == "CONSECUTIVE_GROUP"
+        else find_adjacent_seat_groups(sorted_open, parsed_seats=parsed_seats)
+    )
     alerted_at = datetime.now(timezone.utc).strftime("%I:%M %p UTC")
     date_label = show_date or "Date TBD"
     time_label = show_time or "Time TBD"
@@ -382,24 +422,37 @@ def build_seat_highlight_notification(
         extra_suffix = (
             f" (+{extra_groups} more group{'s' if extra_groups > 1 else ''})" if extra_groups > 0 else ""
         )
-        title = f"🔥 {kind} open: {top_label}{extra_suffix} — {movie_title}"
+        if mode == "CONSECUTIVE_GROUP":
+            title = f"🔥 CONSECUTIVE {min_size}+ MATCH ({kind}): {top_label}{extra_suffix} — {movie_title}"
+        else:
+            title = f"🔥 {kind} open: {top_label}{extra_suffix} — {movie_title}"
 
         group_lines = [
             f"{format_seat_range(run)} ({_describe_adjacent_group_size(len(run))})"
             for run in adjacent_runs
         ]
         lines = [
-            "🔥 SEATS OPEN TOGETHER (SIDE-BY-SIDE)!",
+            (
+                f"🔥 CONSECUTIVE SEATS MATCH ({min_size}+ SIDE-BY-SIDE)!"
+                if mode == "CONSECUTIVE_GROUP"
+                else "🔥 SEATS OPEN TOGETHER (SIDE-BY-SIDE)!"
+            ),
             "",
             f"Movie: {movie_title}",
             f"Date: {date_label}",
             f"Showtime: {time_label}",
             f"Location: {loc_label}",
-            f"Side-by-Side Together: {', '.join(group_lines)}",
-            f"Seats Opened ({len(sorted_open)}): {', '.join(sorted_open)}",
-            f"Just Dropped: {', '.join(sorted_dropped)}",
-            f"Alerted: {alerted_at}",
         ]
+        if mode == "CONSECUTIVE_GROUP":
+            lines.append(f"Consecutive Rule: {min_size}+ seats side-by-side")
+        lines.extend(
+            [
+                f"Side-by-Side Together: {', '.join(group_lines)}",
+                f"Seats Opened ({len(sorted_open)}): {', '.join(sorted_open)}",
+                f"Just Dropped: {', '.join(sorted_dropped)}",
+                f"Alerted: {alerted_at}",
+            ]
+        )
         return title, "\n".join(lines), ["fire", "movie_camera", "tada"]
 
     if len(sorted_open) >= 2:
