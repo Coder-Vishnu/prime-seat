@@ -23,6 +23,7 @@ import {
 } from '@/lib/redis';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 15;
 
 export type AlertMode = 'ANY_SEAT' | 'CONSECUTIVE_GROUP';
 

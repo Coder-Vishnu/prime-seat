@@ -13,6 +13,7 @@ import { proxyJsonToFastApi } from '@/lib/fastapi';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const maxDuration = 15;
 
 const NO_CACHE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0',
