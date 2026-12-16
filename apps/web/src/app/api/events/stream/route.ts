@@ -1,49 +1,17 @@
 // apps/web/src/app/api/events/stream/route.ts
-import { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 10;
 
-export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
-  const showtimeId = searchParams.get('showtime_id') || 'amc-tysons-dolby-current';
-
-  const encoder = new TextEncoder();
-
-  const stream = new ReadableStream({
-    start(controller) {
-      // Send initial connection confirmation snapshot
-      const initMessage = JSON.stringify({
-        event: 'SNAPSHOT_INIT',
-        data: {
-          showtime_id: showtimeId,
-          seats: [],
-        },
-      });
-      controller.enqueue(encoder.encode(`data: ${initMessage}\n\n`));
-
-      // Periodic keep-alive ping every 15 seconds
-      const intervalId = setInterval(() => {
-        try {
-          controller.enqueue(encoder.encode(`: keepalive\n\n`));
-        } catch {
-          clearInterval(intervalId);
-        }
-      }, 15000);
-
-      request.signal.addEventListener('abort', () => {
-        clearInterval(intervalId);
-        try {
-          controller.close();
-        } catch {}
-      });
+// Retired: keeping an idle SSE stream open with 15s keepalives holds Fluid
+// serverless memory allocated continuously. Seat updates use /api/seats/live
+// on-demand hydration and alerts dispatch via ntfy.sh.
+export async function GET() {
+  return NextResponse.json(
+    {
+      error: 'SSE stream retired; seat updates use on-demand hydration and ntfy push alerts.',
     },
-  });
-
-  return new Response(stream, {
-    headers: {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache, no-transform',
-      Connection: 'keep-alive',
-    },
-  });
+    { status: 410, headers: { 'Cache-Control': 'no-store' } }
+  );
 }

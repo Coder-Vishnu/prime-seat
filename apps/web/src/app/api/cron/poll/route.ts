@@ -12,6 +12,7 @@ import {
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+export const maxDuration = 15;
 
 // In-memory alert suppression map: key -> timestamp of last dispatch (30 min cooldown per showtime/seat)
 const dispatchCooldownMap = new Map<string, number>();
@@ -54,15 +55,33 @@ async function handlePoll(request: Request): Promise<NextResponse> {
   let source = 'CACHED_SCHEDULE';
 
   try {
-    // 1. Check if official AMC Vendor API responds
-    let showtimesList = getShowtimes({ theatreId: 'amc-tysons-16' });
+    const showtimesList = getShowtimes({ theatreId: 'amc-tysons-16' });
     const moviesList = getMovies();
     const moviesMap = new Map(moviesList.map((m) => [m.id, m]));
 
-    if (vendorKey) {
+    scannedShowtimes = showtimesList.length;
+
+    const plfList = showtimesList.filter((st) =>
+      ['DOLBY_CINEMA', 'IMAX_LASER', '4DX', 'REALD_3D'].includes(st.format)
+    );
+    plfShowtimes = plfList.length;
+
+    // Fetch all PLF showtime watcher maps in parallel (1 RTT instead of N sequential calls)
+    const watcherMaps = await Promise.all(
+      plfList.map((st) =>
+        redisHGetAll(`prime-seat:watchers:${st.id}`).catch(() => ({} as Record<string, string>))
+      )
+    );
+
+    const activeShowtimes = plfList
+      .map((st, idx) => ({ st, watchersMap: watcherMaps[idx] || {} }))
+      .filter(({ watchersMap }) => Object.keys(watchersMap).length > 0);
+
+    // Only probe AMC live API when there are actually armed watchers to evaluate
+    if (vendorKey && activeShowtimes.length > 0) {
       try {
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 4000);
+        const timeout = setTimeout(() => controller.abort(), 2000);
         const amcRes = await fetch(
           `https://api.amctheatres.com/v2/theatres/1201/showtimes/${dateStr}`,
           {
@@ -86,29 +105,10 @@ async function handlePoll(request: Request): Promise<NextResponse> {
       }
     }
 
-    scannedShowtimes = showtimesList.length;
-
     // 2. Scan showtimes ONLY for actively watched seats registered by users in Redis.
     // NEVER broadcast unprompted alerts for unwatched movies/showtimes!
-    for (const st of showtimesList) {
-      const isPlf = ['DOLBY_CINEMA', 'IMAX_LASER', '4DX', 'REALD_3D'].includes(st.format);
-      if (!isPlf) continue;
-      plfShowtimes++;
-
-      // Check if there are active registered watchers for this showtime in Redis
-      let watchersMap: Record<string, string> = {};
-      try {
-        watchersMap = await redisHGetAll(`prime-seat:watchers:${st.id}`);
-      } catch {
-        watchersMap = {};
-      }
-
+    for (const { st, watchersMap } of activeShowtimes) {
       const watchedSeatKeys = Object.keys(watchersMap);
-      if (watchedSeatKeys.length === 0) {
-        // No user has armed an alert for this showtime: skip completely!
-        continue;
-      }
-
       activeWatchersFound += watchedSeatKeys.length;
 
       // Fetch live seat snapshot from Redis
