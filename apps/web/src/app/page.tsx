@@ -119,7 +119,7 @@ export default function Home() {
     selectedShowtime?.auditoriumId || 'tysons-aud-11-dolby'
   );
 
-  const streamId = selectedShowtime?.id || 'amc-tysons-dolby-current';
+  const streamId = stage === 'SEATMAP' && selectedShowtime?.id ? selectedShowtime.id : '';
   const {
     seats: streamSeats,
     latestDrop,
@@ -589,11 +589,15 @@ export default function Home() {
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-neutral-800 bg-neutral-900/80 text-xs">
             <span
               className={`w-2 h-2 rounded-full ${
-                isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'
+                isHydrating
+                  ? 'bg-sky-400 animate-pulse'
+                  : isConnected
+                  ? 'bg-emerald-400 animate-pulse'
+                  : 'bg-emerald-400/70'
               }`}
             />
             <span className="font-mono text-neutral-300">
-              {isConnected ? 'SSE LIVE' : 'SSE RECONNECTING'}
+              {isHydrating ? 'SYNCING SEATS' : isConnected ? 'LIVE SYNCED' : 'CLOUD ARMED'}
             </span>
           </div>
 

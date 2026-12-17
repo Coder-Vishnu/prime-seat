@@ -1,5 +1,5 @@
 // apps/web/src/hooks/useAuditoriumStream.ts
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 
 export type SeatStatusType = 'AVAILABLE' | 'OCCUPIED' | 'BLOCKED';
 
@@ -38,8 +38,7 @@ export function calculateBackoffMs(retryCount: number): number {
 
 export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
   const [seats, setSeats] = useState<SeatData[]>([]);
-  const [latestDrop, setLatestDrop] = useState<DropEventPayload | null>(null);
-  const [isConnected, setIsConnected] = useState<boolean>(false);
+  const latestDrop = null as DropEventPayload | null;
   const [isHydrating, setIsHydrating] = useState<boolean>(false);
   const [liveMetadata, setLiveMetadata] = useState<{
     isLive: boolean;
@@ -50,11 +49,13 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
     auditoriumName?: string;
     churnModel?: string;
   } | null>(null);
-  const retryCount = useRef<number>(0);
 
   // 1. Hydrate live AMC seatmap on selection with automatic polling until live
   useEffect(() => {
     if (!showtimeId || process.env.NODE_ENV === 'test' || typeof window === 'undefined') {
+      setSeats([]);
+      setLiveMetadata(null);
+      setIsHydrating(false);
       return;
     }
 
@@ -71,10 +72,19 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
     });
 
     const fetchLiveSeats = () => {
+      if (!active) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        setIsHydrating(false);
+        return;
+      }
+
       fetch(`/api/seats/live?${params.toString()}`)
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (!active || !data) return;
+          if (!active || !data) {
+            if (active) setIsHydrating(false);
+            return;
+          }
           if (Array.isArray(data.seats) && data.seats.length > 0) {
             setSeats(data.seats);
             setLiveMetadata({
@@ -110,85 +120,11 @@ export function useAuditoriumStream(showtimeId: string, auditoriumId?: string) {
     };
   }, [showtimeId, auditoriumId]);
 
-  // 2. Real-time SSE stream for seat drops
-  useEffect(() => {
-    if (!showtimeId || typeof EventSource === 'undefined') return;
-
-    let eventSource: EventSource | null = null;
-    let timeoutId: ReturnType<typeof setTimeout> | undefined;
-
-    function connect() {
-      eventSource = new EventSource(`/api/events/stream?showtime_id=${encodeURIComponent(showtimeId)}`);
-
-      eventSource.onopen = () => {
-        setIsConnected(true);
-        retryCount.current = 0;
-      };
-
-      eventSource.onmessage = (event: MessageEvent<string>) => {
-        try {
-          const parsed = JSON.parse(event.data) as SSEEventMessage;
-
-          if (parsed.event === 'SEAT_DROP') {
-            const dropData: DropEventPayload = parsed.data;
-            setLatestDrop(dropData);
-
-            // Update specific seat node in state array
-            setSeats((prevSeats) =>
-              prevSeats.map((s) =>
-                s.row === dropData.seat.row && s.number === dropData.seat.number
-                  ? { ...s, status: 'AVAILABLE' }
-                  : s
-              )
-            );
-
-            // Trigger Desktop Audio Chime & Banner
-            if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-              new Notification(`PRIME SEAT OPEN: ${dropData.movie_title}!`, {
-                body: `Row ${dropData.seat.row} Seat ${dropData.seat.number} reopened!`,
-                icon: '/icons/seat-icon-192.png',
-              });
-            }
-          } else if (parsed.event === 'SNAPSHOT_INIT') {
-            // Only update seats if snapshot contains non-empty seat array
-            if (Array.isArray(parsed.data?.seats) && parsed.data.seats.length > 0) {
-              setSeats(parsed.data.seats);
-            }
-          }
-        } catch (err: unknown) {
-          console.error('Failed to parse SSE event:', err);
-        }
-      };
-
-      eventSource.onerror = () => {
-        setIsConnected(false);
-        if (eventSource) {
-          eventSource.close();
-        }
-        // Exponential reconnect backoff: 1s, 2s, 4s, up to 16s
-        const backoffMs = calculateBackoffMs(retryCount.current);
-        retryCount.current += 1;
-        timeoutId = setTimeout(connect, backoffMs);
-      };
-    }
-
-    connect();
-
-    return () => {
-      if (eventSource) {
-        eventSource.close();
-      }
-      if (timeoutId) {
-        clearTimeout(timeoutId);
-      }
-    };
-  }, [showtimeId]);
-
   return {
     seats,
     setSeats,
     latestDrop,
-    isConnected,
+    isConnected: Boolean(liveMetadata?.isLive),
     isHydrating,
     liveMetadata,
   };
