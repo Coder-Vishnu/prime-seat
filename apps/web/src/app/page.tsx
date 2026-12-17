@@ -547,7 +547,7 @@ export default function Home() {
               PRIME <span className="text-sky-400">SEAT</span>
             </h1>
             <span className="text-xs px-2.5 py-0.5 rounded font-mono font-bold bg-neutral-800 text-neutral-300 border border-neutral-700">
-              v11.0.0.3
+              v12.0.1.4
             </span>
           </div>
           <p className="text-xs text-neutral-400 mt-1">

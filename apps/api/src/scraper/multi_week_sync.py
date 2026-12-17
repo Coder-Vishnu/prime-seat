@@ -30,6 +30,9 @@ from scraper.stealth_engine import (
     StealthBrowserSession,
     StealthIngressError,
 )
+from redis_bridge import create_redis_client_from_env
+
+SCHEDULE_REDIS_TTL_SEC = 40 * 24 * 3600
 
 logging.basicConfig(
     level=logging.INFO,
@@ -186,6 +189,141 @@ def resolve_auditorium_assignment(
             aud_num, aud_name, cap = STANDARD_LASER_AUDITORIUMS[idx]
             return f"tysons-aud-{aud_num}-laser", aud_name, cap
         return "tysons-aud-6-laser", "Auditorium 6 (Laser)", 104
+
+
+def load_existing_schedule_db(output_path: Path) -> Optional[Dict[str, Any]]:
+    """Loads the existing schedule database from disk if present and valid."""
+    if not output_path.exists():
+        return None
+    try:
+        with open(output_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("dates"), dict):
+            return data
+    except Exception as exc:
+        logger.warning("Could not parse existing schedule DB %s: %s", output_path, exc)
+    return None
+
+
+def merge_with_existing_schedule(
+    new_db: Dict[str, Any],
+    existing_db: Optional[Dict[str, Any]],
+) -> Tuple[Dict[str, Any], bool]:
+    """
+    Merges newly harvested dates with any existing schedule DB so total or partial
+    Cloudflare blocks never overwrite valid showtimes with empty arrays.
+    Returns (merged_db, should_write).
+    """
+    if int(new_db.get("totalShowtimes") or 0) <= 0:
+        return (existing_db if existing_db is not None else new_db), False
+
+    existing_dates = (existing_db or {}).get("dates") or {}
+    existing_movies_map = {
+        str(m["id"]): m
+        for m in ((existing_db or {}).get("movies") or [])
+        if isinstance(m, dict) and m.get("id")
+    }
+    merged_movies_map = {
+        str(m["id"]): m
+        for m in (new_db.get("movies") or [])
+        if isinstance(m, dict) and m.get("id")
+    }
+
+    merged_dates: Dict[str, List[Dict[str, Any]]] = {}
+    for d_str, st_list in (new_db.get("dates") or {}).items():
+        if st_list:
+            merged_dates[d_str] = st_list
+        elif existing_dates.get(d_str):
+            preserved = existing_dates[d_str]
+            merged_dates[d_str] = preserved
+            for st in preserved:
+                m_id = str(st.get("movieId") or "")
+                if m_id and m_id not in merged_movies_map and m_id in existing_movies_map:
+                    merged_movies_map[m_id] = existing_movies_map[m_id]
+
+    sorted_dates = sorted(merged_dates.keys())
+    total_showtimes = sum(len(merged_dates[d]) for d in sorted_dates)
+    if total_showtimes <= 0:
+        return (existing_db if existing_db is not None else new_db), False
+
+    merged_db = {
+        **new_db,
+        "startDate": sorted_dates[0],
+        "endDate": sorted_dates[-1],
+        "totalDates": len(sorted_dates),
+        "totalShowtimes": total_showtimes,
+        "movies": list(merged_movies_map.values()),
+        "dates": {d: merged_dates[d] for d in sorted_dates},
+    }
+    return merged_db, True
+
+
+def publish_schedule_to_redis(
+    db: Dict[str, Any],
+    redis_client: Optional[Any] = None,
+) -> int:
+    """
+    Publishes per-date schedule payloads to Upstash/Cloud Redis so Vercel
+    serves fresh showtimes immediately without waiting for a rebuild.
+    """
+    dates_map = db.get("dates") or {}
+    if not dates_map:
+        return 0
+
+    client = redis_client
+    if client is None:
+        try:
+            client, transport = create_redis_client_from_env()
+            logger.info("Publishing schedule DB to Redis via %s...", transport)
+        except Exception as exc:
+            logger.info("Skipping Redis schedule publish (Redis unavailable): %s", exc)
+            return 0
+
+    movies_by_id = {
+        str(m["id"]): m
+        for m in (db.get("movies") or [])
+        if isinstance(m, dict) and m.get("id")
+    }
+
+    published = 0
+    for d_str, showtimes in dates_map.items():
+        if not showtimes:
+            continue
+        movie_ids = {str(st.get("movieId") or "") for st in showtimes}
+        date_movies = [movies_by_id[m_id] for m_id in movie_ids if m_id in movies_by_id]
+        payload = {
+            "date": d_str,
+            "lastUpdated": db.get("lastUpdated"),
+            "theatreId": db.get("theatreId"),
+            "movies": date_movies,
+            "showtimes": showtimes,
+        }
+        try:
+            client.set(
+                f"prime-seat:schedule:date:{d_str}",
+                json.dumps(payload),
+                ex=SCHEDULE_REDIS_TTL_SEC,
+            )
+            published += 1
+        except Exception as exc:
+            logger.warning("Failed to publish schedule for %s to Redis: %s", d_str, exc)
+
+    try:
+        client.set(
+            "prime-seat:schedule:meta",
+            json.dumps({
+                "lastUpdated": db.get("lastUpdated"),
+                "startDate": db.get("startDate"),
+                "endDate": db.get("endDate"),
+                "totalDates": db.get("totalDates"),
+                "totalShowtimes": db.get("totalShowtimes"),
+            }),
+            ex=SCHEDULE_REDIS_TTL_SEC,
+        )
+    except Exception:
+        pass
+
+    return published
 
 
 class RollingScheduleHarvester:
@@ -446,22 +584,34 @@ class RollingScheduleHarvester:
         horizon_days: int = 38,
         output_path: Path = DEFAULT_OUTPUT_PATH,
     ) -> Dict[str, Any]:
-        """Harvests multi-week schedule and writes to disk."""
+        """Harvests multi-week schedule, protects against empty overwrites, and saves to disk/Redis."""
+        existing_db = load_existing_schedule_db(output_path)
         db = await self.harvest_rolling_horizon(
             start_date=start_date,
             horizon_days=horizon_days,
         )
 
+        merged_db, should_write = merge_with_existing_schedule(db, existing_db)
+        if not should_write:
+            logger.warning(
+                "⚠️ Harvest returned 0 showtimes (likely Cloudflare WAF block). "
+                "Skipping overwrite of %s to preserve existing schedule.",
+                output_path,
+            )
+            return merged_db
+
         output_path.parent.mkdir(parents=True, exist_ok=True)
         with open(output_path, "w", encoding="utf-8") as f:
-            json.dump(db, f, indent=2)
+            json.dump(merged_db, f, indent=2)
 
+        published = publish_schedule_to_redis(merged_db)
         logger.info(
-            "🎉 Successfully synced %d showtimes into %s",
-            db["totalShowtimes"],
+            "🎉 Successfully synced %d showtimes into %s (published %d dates to Redis)",
+            merged_db["totalShowtimes"],
             output_path,
+            published,
         )
-        return db
+        return merged_db
 
 
 async def main() -> None:
@@ -497,7 +647,20 @@ async def main() -> None:
         default=12,
         help="Sleep interval in hours between synchronization cycles (default: 12)",
     )
+    parser.add_argument(
+        "--publish-only",
+        action="store_true",
+        help="Publish the existing output JSON file directly to Redis without scraping",
+    )
     args = parser.parse_args()
+
+    if args.publish_only:
+        existing_db = load_existing_schedule_db(Path(args.output))
+        if not existing_db:
+            raise SystemExit(f"No valid schedule database found at {args.output}")
+        published = publish_schedule_to_redis(existing_db)
+        logger.info("Published %d dates from %s to Redis.", published, args.output)
+        return
 
     while True:
         if args.start_date:

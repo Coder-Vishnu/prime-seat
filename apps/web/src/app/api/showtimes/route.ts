@@ -11,8 +11,10 @@ import {
 } from '@/data/showtimes';
 import { TYSONS_THEATRE } from '@/data/theatres';
 import { CAPACITY_TO_AUDITORIUM_ID, getAuditoriumLayout } from '@/data/auditoriums';
+import { redisGet } from '@/lib/redis';
 
-export const revalidate = 300; // 5-minute ISR cache
+export const dynamic = 'force-dynamic';
+export const maxDuration = 15;
 
 export interface ShowtimesApiResponse {
   theatreId: string;
@@ -109,11 +111,68 @@ function normalizeAmcPayload(
   };
 }
 
+function enrichScheduleShowtimes(
+  showtimes: Showtime[],
+  theatreId: string
+): Showtime[] {
+  return showtimes.map((st) => {
+    const snap = (liveSnapshots as Record<string, any>)[st.id];
+    const snapTotal = Number(snap?.totalSeats || snap?.seats?.length || 0);
+    const inferredId = snapTotal > 0 ? CAPACITY_TO_AUDITORIUM_ID[snapTotal] : undefined;
+    const resolvedLayout = inferredId ? getAuditoriumLayout(inferredId) : null;
+    return {
+      ...st,
+      theatreId: theatreId || TYSONS_THEATRE.id,
+      ...(resolvedLayout
+        ? {
+            auditoriumId: resolvedLayout.id,
+            auditoriumName: resolvedLayout.name,
+            totalSeats: resolvedLayout.totalPhysicalCapacity,
+          }
+        : snapTotal > 0
+        ? {
+            totalSeats: snapTotal,
+            auditoriumName: snap.auditoriumName || st.auditoriumName,
+          }
+        : {}),
+    };
+  });
+}
+
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const nowStr = new Date().toISOString().slice(0, 10);
   const date = searchParams.get('date') || nowStr;
   const theatreId = searchParams.get('theatreId') || TYSONS_THEATRE.id;
+
+  // 0. Check Upstash / Cloud Redis for freshest synced schedule for this date
+  try {
+    const redisRaw = await redisGet(`prime-seat:schedule:date:${date}`);
+    if (redisRaw) {
+      const parsed = JSON.parse(redisRaw) as {
+        lastUpdated?: string;
+        movies?: Movie[];
+        showtimes?: Showtime[];
+      };
+      if (Array.isArray(parsed?.showtimes) && parsed.showtimes.length > 0) {
+        const movieIds = new Set(parsed.showtimes.map((st) => st.movieId));
+        const activeMovies = Array.isArray(parsed.movies) && parsed.movies.length > 0
+          ? parsed.movies.filter((m) => movieIds.has(m.id))
+          : ((tysonsDb.movies as Movie[]) || []).filter((m) => movieIds.has(m.id));
+        return NextResponse.json<ShowtimesApiResponse>({
+          theatreId,
+          date,
+          isLive: true,
+          source: 'AMC_LIVE_API',
+          movies: activeMovies.length > 0 ? activeMovies : (tysonsDb.movies as Movie[]),
+          showtimes: enrichScheduleShowtimes(parsed.showtimes, theatreId),
+          notice: `Verified live AMC Tysons schedule (${parsed.showtimes.length} showtimes across ${activeMovies.length} movies · synced ${parsed.lastUpdated?.slice(0, 10) || 'live'}).`,
+        });
+      }
+    }
+  } catch {
+    // Fall through to bundled schedule DB
+  }
 
   // 1. Direct hit on our high-fidelity rolling multi-week database
   const dbDateShowtimes = (tysonsDb?.dates as Record<string, Showtime[]>)?.[date];
@@ -126,28 +185,7 @@ export async function GET(request: Request) {
       isLive: true,
       source: 'AMC_LIVE_API',
       movies: activeMovies.length > 0 ? activeMovies : (tysonsDb.movies as Movie[]),
-      showtimes: dbDateShowtimes.map((st) => {
-        const snap = (liveSnapshots as Record<string, any>)[st.id];
-        const snapTotal = Number(snap?.totalSeats || snap?.seats?.length || 0);
-        const inferredId = snapTotal > 0 ? CAPACITY_TO_AUDITORIUM_ID[snapTotal] : undefined;
-        const resolvedLayout = inferredId ? getAuditoriumLayout(inferredId) : null;
-        return {
-          ...st,
-          theatreId: theatreId || TYSONS_THEATRE.id,
-          ...(resolvedLayout
-            ? {
-                auditoriumId: resolvedLayout.id,
-                auditoriumName: resolvedLayout.name,
-                totalSeats: resolvedLayout.totalPhysicalCapacity,
-              }
-            : snapTotal > 0
-            ? {
-                totalSeats: snapTotal,
-                auditoriumName: snap.auditoriumName || st.auditoriumName,
-              }
-            : {}),
-        };
-      }),
+      showtimes: enrichScheduleShowtimes(dbDateShowtimes, theatreId),
       notice: `Verified live AMC Tysons schedule with ${dbDateShowtimes.length} showtimes across ${activeMovies.length} movies.`,
     });
   }
