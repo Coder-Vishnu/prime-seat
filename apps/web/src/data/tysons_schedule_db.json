@@ -1,15 +1,14 @@
 {
-  "lastUpdated": "2026-12-16T20:12:37.101071+00:00",
+  "lastUpdated": "2026-12-17T14:28:26.603008+00:00",
   "theatreId": "amc-tysons-corner-16",
   "theatreName": "AMC Tysons Corner 16",
   "theatreSlug": "washington-d-c/amc-tysons-corner-16",
-  "startDate": "2026-12-16",
-  "endDate": "2027-01-22",
+  "startDate": "2026-12-17",
+  "endDate": "2027-01-23",
   "totalDates": 38,
   "totalShowtimes": 0,
   "movies": [],
   "dates": {
-    "2026-12-16": [],
     "2026-12-17": [],
     "2026-12-18": [],
     "2026-12-19": [],
@@ -46,6 +45,7 @@
     "2027-01-19": [],
     "2027-01-20": [],
     "2027-01-21": [],
-    "2027-01-22": []
+    "2027-01-22": [],
+    "2027-01-23": []
   }
 }
